@@ -19,9 +19,9 @@ def test_dashboard_and_scenarios_endpoint(tmp_path):
     assert "Simulate Call" in home.text
 
     scenarios = client.get("/judge/scenarios").json()
-    assert len(scenarios) == 30
-    assert sum(1 for s in scenarios if s["label"] == "scam") == 18
-    assert sum(1 for s in scenarios if s["label"] == "legit") == 12
+    assert len(scenarios) == 48
+    assert sum(1 for s in scenarios if s["label"] == "scam") == 28
+    assert sum(1 for s in scenarios if s["label"] == "legit") == 20
 
 
 def test_judge_simulate_scam_local_pipeline_and_web_deploy(tmp_path):
@@ -47,7 +47,7 @@ def test_judge_simulate_scam_local_pipeline_and_web_deploy(tmp_path):
         assert swap.json()["state"] == "DECOY_ACTIVE"
 
 
-def test_cases_30_json_schema():
-    cases = json.loads(Path("lab/cases_30.json").read_text(encoding="utf-8"))
-    assert len(cases) == 30
-    assert all({"id", "label", "transcript"} <= set(c.keys()) for c in cases)
+def test_cases_48_json_schema():
+    cases = json.loads(Path("lab/cases_48.json").read_text(encoding="utf-8"))
+    assert len(cases) == 48
+    assert all({"id", "label", "category", "transcript"} <= set(c.keys()) for c in cases)

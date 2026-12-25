@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
+from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Connect, ConversationRelay, Dial, Start, Stream, VoiceResponse
 
 from app.config import settings
@@ -18,7 +19,7 @@ from app.twilio_client import build_calm_alert_sms, build_summary_sms, get_twili
 app = FastAPI(title="StayOn Control Plane", version="0.4.0")
 store = SessionStore(settings.sqlite_path)
 STATIC_DIR = Path(__file__).parent / "static"
-CASES_PATH = Path(__file__).resolve().parent.parent / "lab" / "cases_30.json"
+CASES_PATH = Path(__file__).resolve().parent.parent / "lab" / "cases_48.json"
 
 
 def _verify_hmac(raw_body: bytes, sig: str | None) -> bool:
@@ -27,6 +28,18 @@ def _verify_hmac(raw_body: bytes, sig: str | None) -> bool:
         return False
     expected = hmac.new(settings.webhook_hmac_secret.encode(), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, sig)
+
+
+def _require_twilio_signature(request: Request, form_params: dict[str, str]) -> None:
+    """Validate X-Twilio-Signature when VALIDATE_TWILIO_SIGNATURE=true."""
+    if not settings.validate_twilio_signature:
+        return
+    if not settings.twilio_auth_token:
+        raise HTTPException(status_code=500, detail="TWILIO_AUTH_TOKEN not configured")
+    sig = request.headers.get("X-Twilio-Signature", "")
+    validator = RequestValidator(settings.twilio_auth_token)
+    if not validator.validate(str(request.url), form_params, sig):
+        raise HTTPException(status_code=403, detail="Invalid Twilio signature")
 
 
 def _activate_decoy(room: str) -> tuple[bool, str]:
@@ -112,6 +125,7 @@ def get_session(room: str) -> dict:
 async def voice_merge(request: Request) -> Response:
     """Join victim call into a Twilio Conference, stream audio to /ws/monitor, and stage decoy."""
     form = await request.form()
+    _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
     caller = str(form.get("From", ""))
     call_sid = str(form.get("CallSid", "SIMULATED"))
     room = f"LS_{call_sid}"
@@ -147,8 +161,10 @@ async def voice_merge(request: Request) -> Response:
 
 
 @app.post("/voice/decoy-twiml")
-async def decoy_twiml(room: str) -> Response:
+async def decoy_twiml(request: Request, room: str) -> Response:
     """TwiML for the pre-staged conference leg of the two-leg decoy bridge (starts muted)."""
+    form = await request.form()
+    _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
     vr = VoiceResponse()
     dial = Dial()
     dial.conference(room, muted=True, start_conference_on_enter=False, end_conference_on_exit=False)
@@ -157,8 +173,10 @@ async def decoy_twiml(room: str) -> Response:
 
 
 @app.post("/voice/decoy-relay-twiml")
-async def decoy_relay_twiml(room: str) -> Response:
+async def decoy_relay_twiml(request: Request, room: str) -> Response:
     """TwiML for the paired ConversationRelay leg that streams AI decoy speech & barge-in."""
+    form = await request.form()
+    _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
     vr = VoiceResponse()
     connect = Connect()
     relay = ConversationRelay(
@@ -211,6 +229,7 @@ async def dtmf_swap(request: Request) -> dict:
 async def conference_webhook(request: Request) -> dict:
     """Handle Twilio Conference lifecycle events and send post-call IOC summary."""
     form = await request.form()
+    _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
     room = request.query_params.get("room") or str(form.get("FriendlyName", ""))
     event = str(form.get("StatusCallbackEvent", ""))
     sess = store.get(room)

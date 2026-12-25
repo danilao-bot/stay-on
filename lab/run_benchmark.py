@@ -7,8 +7,8 @@ from app.risk_engine import evaluate_risk
 
 
 async def run_suite(enable_llm: bool) -> dict[str, float | int]:
-    """Run all 30 cases under a given mode and return summary metrics."""
-    cases_path = Path(__file__).with_name("cases_30.json")
+    """Run all 48 FBI/FTC-categorized cases under a given mode and return summary metrics."""
+    cases_path = Path(__file__).with_name("cases_48.json")
     cases = json.loads(cases_path.read_text(encoding="utf-8"))
 
     scam_caught = 0
