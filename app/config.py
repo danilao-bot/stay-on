@@ -1,0 +1,32 @@
+import os
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Application configuration loaded from environment variables."""
+
+    public_host: str = os.getenv("PUBLIC_HOST", "localhost:8000")
+    twilio_account_sid: str = os.getenv("TWILIO_ACCOUNT_SID", "")
+    twilio_auth_token: str = os.getenv("TWILIO_AUTH_TOKEN", "")
+    twilio_from_number: str = os.getenv("TWILIO_FROM_NUMBER", "")
+    webhook_hmac_secret: str = os.getenv("WEBHOOK_HMAC_SECRET", "")
+    validate_twilio_signature: bool = os.getenv("VALIDATE_TWILIO_SIGNATURE", "false").lower() == "true"
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    gemini_models: tuple[str, ...] = tuple(
+        m.strip()
+        for m in os.getenv("GEMINI_MODELS", "gemini-2.5-flash,gemini-2.0-flash").split(",")
+        if m.strip()
+    )
+    deepgram_api_key: str = os.getenv("DEEPGRAM_API_KEY", "")
+    database_url: str = os.getenv("DATABASE_URL", "sqlite:///./stayon.db")
+
+    @property
+    def sqlite_path(self) -> str:
+        """Extract local filesystem path from sqlite:/// URL."""
+        if self.database_url.startswith("sqlite:///"):
+            return self.database_url[len("sqlite:///"):]
+        return self.database_url
+
+
+settings = Settings()
