@@ -1,21 +1,24 @@
 import hashlib
 import hmac
 import json
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from twilio.twiml.voice_response import Connect, ConversationRelay, Dial, Start, Stream, VoiceResponse
 
 from app.config import settings
 from app.decoy_agent import generate_decoy_reply
 from app.deepgram_bridge import DeepgramStreamBridge
 from app.ioc_extractor import extract_iocs
-from app.models import CallState
+from app.models import CallState, JudgeSimulateRequest
 from app.risk_engine import evaluate_risk
 from app.store import SessionStore
 from app.twilio_client import build_calm_alert_sms, build_summary_sms, get_twilio_client, send_sms
 
-app = FastAPI(title="StayOn Control Plane", version="0.3.0")
+app = FastAPI(title="StayOn Control Plane", version="0.4.0")
 store = SessionStore(settings.sqlite_path)
+STATIC_DIR = Path(__file__).parent / "static"
+CASES_PATH = Path(__file__).resolve().parent.parent / "lab" / "cases_30.json"
 
 
 def _verify_hmac(raw_body: bytes, sig: str | None) -> bool:
@@ -48,10 +51,46 @@ def _activate_decoy(room: str) -> tuple[bool, str]:
     return True, state
 
 
+@app.get("/")
+def dashboard() -> FileResponse:
+    """Serve the 1-screen Live Guardian & Judge Mode dashboard."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     """Liveness check endpoint."""
     return {"status": "ok", "service": "StayOn"}
+
+
+@app.get("/judge/scenarios")
+def list_judge_scenarios() -> list[dict]:
+    """Return the 30-case Voice Scam Lab scenarios for Judge Mode."""
+    return json.loads(CASES_PATH.read_text(encoding="utf-8"))
+
+
+@app.post("/judge/simulate-scam")
+async def judge_simulate_scam(req: JudgeSimulateRequest) -> dict:
+    """Launch a Judge Mode outbound call or local scenario simulation."""
+    room = f"LS_JUDGE_{req.scenario_id}"
+    store.create_or_get(room=room, victim_phone=req.to_phone, victim_call_sid=room)
+
+    client = get_twilio_client()
+    call_sid = None
+    if client is not None and settings.public_host != "localhost:8000" and settings.twilio_from_number:
+        call = client.calls.create(
+            to=req.to_phone,
+            from_=settings.twilio_from_number,
+            url=f"https://{settings.public_host}/voice/merge?scenario={req.scenario_id}",
+        )
+        call_sid = call.sid
+    else:
+        cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
+        match = next((c for c in cases if c["id"] == req.scenario_id), None)
+        if match:
+            await _process_transcript_chunk(room, [], match["transcript"])
+
+    return {"status": "queued", "room": room, "call_sid": call_sid}
 
 
 @app.get("/sessions")

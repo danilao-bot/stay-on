@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StayOn — Live Guardian & Judge Mode</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
+    .header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .title { font-size: 1.4rem; font-weight: 700; margin: 0; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin: 2px 0 0; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 12px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input, select, button {
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: 0.9rem;
+    }
+    select, input { flex: 1; min-width: 160px; }
+    button { cursor: pointer; font-weight: 600; border: none; }
+    .btn-primary { background: var(--blue); }
+    .btn-danger { background: var(--red); }
+    .btn-primary:hover, .btn-danger:hover { opacity: 0.9; }
+    .pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .stage {
+      text-align: center;
+      padding: 10px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: #0f172a;
+    }
+    .stage.active { border-color: var(--blue); color: #fff; background: rgba(59,130,246,0.2); }
+    .stage.alerted { border-color: var(--amber); color: #fff; background: rgba(245,158,11,0.2); }
+    .stage.decoy { border-color: var(--green); color: #fff; background: rgba(16,185,129,0.2); }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .risk-high { background: rgba(239,68,68,0.2); color: #fca5a5; }
+    .risk-medium { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .risk-low { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+    .kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px; font-size: 0.9rem; margin: 6px 0; }
+    .kv span:first-child { color: var(--muted); }
+    .transcript { max-height: 240px; overflow-y: auto; display: grid; gap: 8px; font-size: 0.88rem; }
+    .line { padding: 8px 10px; border-radius: 8px; background: #0f172a; border: 1px solid var(--border); }
+    .speaker { font-weight: 700; margin-right: 6px; text-transform: uppercase; font-size: 0.75rem; color: var(--blue); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1 class="title">StayOn — Live Call Guardian</h1>
+        <p class="subtitle">Real-time 3-way conference monitor, dual-layer risk gate, and ConversationRelay AI decoy</p>
+      </div>
+      <div class="row">
+        <select id="roomSelect" aria-label="Active Session"></select>
+        <button class="btn-danger" id="deployDecoyBtn">Deploy Decoy (*9)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Judge Mode — Simulate Scenario</h2>
+      <div class="row">
+        <select id="scenarioSelect"></select>
+        <input id="phoneInput" type="text" placeholder="+15550001111 (optional in local sim)" />
+        <button class="btn-primary" id="simulateBtn">Simulate Call</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Session State Machine</h2>
+      <div class="pipeline" id="pipeline">
+        <div class="stage" data-state="MONITORING">1. MONITORING</div>
+        <div class="stage" data-state="ALERTED">2. ALERTED</div>
+        <div class="stage" data-state="DECOY_ACTIVE">3. DECOY_ACTIVE</div>
+        <div class="stage" data-state="COMPLETED">4. COMPLETED</div>
+      </div>
+      <div class="kv"><span>Room</span><code id="roomLabel">—</code></div>
+      <div class="kv"><span>Max Risk</span><span id="riskBadge" class="pill risk-low">low</span></div>
+      <div class="kv"><span>Tactic</span><span id="tacticLabel">none</span></div>
+      <div class="kv"><span>Quoted Trigger</span><span id="quoteLabel">—</span></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Scam Intelligence Card (IOCs)</h2>
+        <div class="kv"><span>Callbacks</span><span id="iocCallbacks">none</span></div>
+        <div class="kv"><span>Account Refs</span><span id="iocRefs">none</span></div>
+        <div class="kv"><span>Claimed Orgs</span><span id="iocOrgs">none</span></div>
+        <div class="kv"><span>Payment Rails</span><span id="iocRails">none</span></div>
+      </div>
+      <div class="card">
+        <h2>Live Transcript</h2>
+        <div class="transcript" id="transcriptBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    let activeRoom = params.get("room") || "";
+
+    async function loadScenarios() {
+      const res = await fetch("/judge/scenarios");
+      const items = await res.json();
+      const sel = document.getElementById("scenarioSelect");
+      sel.innerHTML = items.map(c =>
+        `<option value="${c.id}">[${c.label.toUpperCase()}] ${c.id}: ${c.transcript.slice(0, 68)}...</option>`
+      ).join("");
+    }
+
+    async function refreshSessions() {
+      const res = await fetch("/sessions");
+      const list = await res.json();
+      const sel = document.getElementById("roomSelect");
+      if (!activeRoom && list.length > 0) activeRoom = list[0].room;
+      sel.innerHTML = list.length
+        ? list.map(s => `<option value="${s.room}" ${s.room === activeRoom ? "selected" : ""}>${s.room} (${s.state})</option>`).join("")
+        : `<option value="">No active sessions</option>`;
+      if (activeRoom) await refreshRoom(activeRoom);
+    }
+
+    async function refreshRoom(room) {
+      const res = await fetch(`/sessions/${encodeURIComponent(room)}`);
+      if (!res.ok) return;
+      const s = await res.json();
+      document.getElementById("roomLabel").textContent = s.room;
+      const badge = document.getElementById("riskBadge");
+      badge.textContent = s.max_risk;
+      badge.className = `pill risk-${s.max_risk}`;
+      document.getElementById("tacticLabel").textContent = s.last_tactic || "none";
+      document.getElementById("quoteLabel").textContent = s.last_quote ? `"${s.last_quote}"` : "—";
+
+      document.querySelectorAll("#pipeline .stage").forEach(el => {
+        el.className = "stage";
+        if (el.dataset.state === s.state) {
+          if (s.state === "ALERTED") el.classList.add("alerted");
+          else if (s.state === "DECOY_ACTIVE") el.classList.add("decoy");
+          else el.classList.add("active");
+        }
+      });
+
+      const iocs = s.iocs || {};
+      document.getElementById("iocCallbacks").textContent = (iocs.callback_numbers || []).join(", ") || "none";
+      document.getElementById("iocRefs").textContent = (iocs.account_refs || []).join(", ") || "none";
+      document.getElementById("iocOrgs").textContent = (iocs.claimed_orgs || []).join(", ") || "none";
+      document.getElementById("iocRails").textContent = (iocs.payment_rails || []).join(", ") || "none";
+
+      const box = document.getElementById("transcriptBox");
+      box.innerHTML = (s.transcript || []).map(t =>
+        `<div class="line"><span class="speaker">${t.speaker}</span>${t.text}</div>`
+      ).join("") || `<div class="line">Waiting for audio...</div>`;
+    }
+
+    document.getElementById("roomSelect").addEventListener("change", (e) => {
+      activeRoom = e.target.value;
+      if (activeRoom) refreshRoom(activeRoom);
+    });
+
+    document.getElementById("simulateBtn").addEventListener("click", async () => {
+      const scenario_id = document.getElementById("scenarioSelect").value;
+      const to_phone = document.getElementById("phoneInput").value.trim() || "+15550001111";
+      const res = await fetch("/judge/simulate-scam", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to_phone, scenario_id }),
+      });
+      const data = await res.json();
+      if (data.room) {
+        activeRoom = data.room;
+        await refreshSessions();
+      }
+    });
+
+    document.getElementById("deployDecoyBtn").addEventListener("click", async () => {
+      if (!activeRoom) return;
+      await fetch("/dtmf/swap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ room: activeRoom, trigger: "sms_web" }),
+      });
+      await refreshRoom(activeRoom);
+    });
+
+    loadScenarios();
+    refreshSessions();
+    setInterval(refreshSessions, 1000);
+  </script>
+</body>
+</html>

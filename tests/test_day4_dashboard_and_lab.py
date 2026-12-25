@@ -1,0 +1,53 @@
+import json
+from pathlib import Path
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+import app.main as main_mod
+from app.store import SessionStore
+
+
+def _client_with_temp_store(tmp_path):
+    main_mod.store = SessionStore(str(tmp_path / "day4.db"))
+    return TestClient(main_mod.app)
+
+
+def test_dashboard_and_scenarios_endpoint(tmp_path):
+    client = _client_with_temp_store(tmp_path)
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Deploy Decoy" in home.text
+    assert "Simulate Call" in home.text
+
+    scenarios = client.get("/judge/scenarios").json()
+    assert len(scenarios) == 30
+    assert sum(1 for s in scenarios if s["label"] == "scam") == 18
+    assert sum(1 for s in scenarios if s["label"] == "legit") == 12
+
+
+def test_judge_simulate_scam_local_pipeline_and_web_deploy(tmp_path):
+    client = _client_with_temp_store(tmp_path)
+    with patch("app.main.send_sms") as mock_sms:
+        res = client.post(
+            "/judge/simulate-scam",
+            json={"to_phone": "+15557778888", "scenario_id": "S01"},
+        )
+        assert res.status_code == 200
+        assert res.json()["room"] == "LS_JUDGE_S01"
+        assert mock_sms.call_count == 1
+
+    sess = client.get("/sessions/LS_JUDGE_S01").json()
+    assert sess["state"] == "ALERTED"
+    assert sess["max_risk"] == "high"
+    assert sess["last_tactic"] == "otp_harvesting"
+
+    # Judge clicks "Deploy Decoy" on the dashboard
+    with patch("app.main.send_sms"):
+        swap = client.post("/dtmf/swap", json={"room": "LS_JUDGE_S01", "trigger": "sms_web"})
+        assert swap.status_code == 200
+        assert swap.json()["state"] == "DECOY_ACTIVE"
+
+
+def test_cases_30_json_schema():
+    cases = json.loads(Path("lab/cases_30.json").read_text(encoding="utf-8"))
+    assert len(cases) == 30
+    assert all({"id", "label", "transcript"} <= set(c.keys()) for c in cases)
