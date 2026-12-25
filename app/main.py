@@ -1,18 +1,51 @@
+import hashlib
+import hmac
 import json
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
-from twilio.twiml.voice_response import Dial, Start, Stream, VoiceResponse
+from twilio.twiml.voice_response import Connect, ConversationRelay, Dial, Start, Stream, VoiceResponse
 
 from app.config import settings
+from app.decoy_agent import generate_decoy_reply
 from app.deepgram_bridge import DeepgramStreamBridge
 from app.ioc_extractor import extract_iocs
 from app.models import CallState
 from app.risk_engine import evaluate_risk
 from app.store import SessionStore
-from app.twilio_client import build_calm_alert_sms, build_summary_sms, send_sms
+from app.twilio_client import build_calm_alert_sms, build_summary_sms, get_twilio_client, send_sms
 
-app = FastAPI(title="StayOn Control Plane", version="0.2.0")
+app = FastAPI(title="StayOn Control Plane", version="0.3.0")
 store = SessionStore(settings.sqlite_path)
+
+
+def _verify_hmac(raw_body: bytes, sig: str | None) -> bool:
+    """Verify optional X-StayOn-Signature HMAC-SHA256 header."""
+    if not settings.webhook_hmac_secret or not sig:
+        return False
+    expected = hmac.new(settings.webhook_hmac_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig)
+
+
+def _activate_decoy(room: str) -> tuple[bool, str]:
+    """Atomically transition room to DECOY_ACTIVE, unmute decoy, mute victim, and notify victim."""
+    ok, state = store.transition(room, CallState.DECOY_ACTIVE)
+    if not ok:
+        return False, state
+
+    sess = store.get(room) or {}
+    client = get_twilio_client()
+    if client is not None:
+        if sess.get("decoy_sid"):
+            client.conferences(room).participants(sess["decoy_sid"]).update(muted=False)
+        if sess.get("victim_call_sid"):
+            client.conferences(room).participants(sess["victim_call_sid"]).update(muted=True)
+
+    if sess.get("victim_phone"):
+        send_sms(
+            sess["victim_phone"],
+            "StayOn decoy is now live. You can safely hang up—we'll text your summary when it ends.",
+        )
+    return True, state
 
 
 @app.get("/health")
@@ -38,13 +71,22 @@ def get_session(room: str) -> dict:
 
 @app.post("/voice/merge")
 async def voice_merge(request: Request) -> Response:
-    """Join victim call into a Twilio Conference and fork inbound audio to /ws/monitor."""
+    """Join victim call into a Twilio Conference, stream audio to /ws/monitor, and stage decoy."""
     form = await request.form()
     caller = str(form.get("From", ""))
     call_sid = str(form.get("CallSid", "SIMULATED"))
     room = f"LS_{call_sid}"
 
     store.create_or_get(room=room, victim_phone=caller, victim_call_sid=call_sid)
+
+    client = get_twilio_client()
+    if client is not None and settings.public_host != "localhost:8000" and settings.twilio_from_number:
+        decoy_call = client.calls.create(
+            to=settings.twilio_from_number,
+            from_=settings.twilio_from_number,
+            url=f"https://{settings.public_host}/voice/decoy-twiml?room={room}",
+        )
+        store.set_legs(room, decoy_sid=decoy_call.sid)
 
     vr = VoiceResponse()
     start = Start()
@@ -63,6 +105,67 @@ async def voice_merge(request: Request) -> Response:
     )
     vr.append(dial)
     return Response(content=str(vr), media_type="application/xml")
+
+
+@app.post("/voice/decoy-twiml")
+async def decoy_twiml(room: str) -> Response:
+    """TwiML for the pre-staged conference leg of the two-leg decoy bridge (starts muted)."""
+    vr = VoiceResponse()
+    dial = Dial()
+    dial.conference(room, muted=True, start_conference_on_enter=False, end_conference_on_exit=False)
+    vr.append(dial)
+    return Response(content=str(vr), media_type="application/xml")
+
+
+@app.post("/voice/decoy-relay-twiml")
+async def decoy_relay_twiml(room: str) -> Response:
+    """TwiML for the paired ConversationRelay leg that streams AI decoy speech & barge-in."""
+    vr = VoiceResponse()
+    connect = Connect()
+    relay = ConversationRelay(
+        url=f"wss://{settings.public_host}/ws/decoy",
+        interruptible=True,
+        preemptible=True,
+        dtmf_detection=True,
+    )
+    relay.parameter(name="room", value=room)
+    connect.append(relay)
+    vr.append(connect)
+    return Response(content=str(vr), media_type="application/xml")
+
+
+@app.post("/dtmf/swap")
+async def dtmf_swap(request: Request) -> dict:
+    """Trigger atomic decoy handoff via *9 DTMF or sms_web dashboard/SMS link."""
+    raw = await request.body()
+    sig = request.headers.get("X-StayOn-Signature")
+    room = request.query_params.get("room")
+    digits = ""
+    trigger = ""
+
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        body = json.loads(raw or "{}")
+        room = room or body.get("room")
+        digits = str(body.get("digits", ""))
+        trigger = str(body.get("trigger", ""))
+    else:
+        form = await request.form()
+        room = room or str(form.get("room", ""))
+        digits = str(form.get("Digits", ""))
+        trigger = str(form.get("trigger", ""))
+
+    if sig and not _verify_hmac(raw, sig):
+        raise HTTPException(status_code=401, detail="Invalid signature")
+    if digits not in {"*9", "9"} and trigger != "sms_web":
+        return {"status": "ignored", "digits": digits}
+    if not room or not store.get(room):
+        raise HTTPException(status_code=404, detail="Unknown room")
+
+    ok, state = _activate_decoy(room)
+    if not ok:
+        return {"status": "rejected", "state": state}
+    return {"status": "decoy_active", "room": room, "state": state}
 
 
 @app.post("/webhooks/conference")
@@ -139,3 +242,37 @@ async def ws_monitor(ws: WebSocket) -> None:
         return
     finally:
         await bridge.close()
+
+
+@app.websocket("/ws/decoy")
+async def ws_decoy(ws: WebSocket) -> None:
+    """ConversationRelay WebSocket handler for dynamic Gemini decoy + IOC extraction."""
+    await ws.accept()
+    room = "LS_UNKNOWN"
+    try:
+        while True:
+            raw = await ws.receive_text()
+            msg = json.loads(raw)
+            msg_type = msg.get("type")
+            if msg_type == "setup":
+                room = msg.get("customParameters", {}).get("room", room)
+                store.create_or_get(room=room)
+            elif msg_type == "prompt":
+                voice_prompt = str(msg.get("voicePrompt", "")).strip()
+                if not voice_prompt:
+                    continue
+                store.append_transcript(room, "scammer", voice_prompt)
+                store.merge_iocs(room, extract_iocs(voice_prompt))
+                sess = store.get(room) or {}
+                reply = await generate_decoy_reply(sess.get("transcript", []), voice_prompt)
+                store.append_transcript(room, "decoy", reply)
+                await ws.send_text(json.dumps({"type": "text", "token": reply, "last": True}))
+            elif msg_type == "interrupt":
+                store.append_transcript(room, "system", "[scammer interrupted decoy]")
+            elif msg_type == "dtmf" and str(msg.get("digit", "")) in {"9", "*9"}:
+                _activate_decoy(room)
+            elif msg_type == "stop":
+                store.transition(room, CallState.COMPLETED)
+                break
+    except WebSocketDisconnect:
+        return

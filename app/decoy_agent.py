@@ -1,0 +1,65 @@
+import itertools
+from typing import Any
+import httpx
+from app.config import settings
+
+DECOY_SYSTEM_PROMPT = """You are StayOn's protective AI decoy on a live phone call with a suspected scammer.
+Your job is to:
+1. Sound like a polite, slightly distracted everyday person (not robotic, no lecturing).
+2. Stall the caller naturally in 1-2 short spoken sentences.
+3. Gently ask for verifiable details so our system can log Indicators of Compromise:
+   - their direct callback phone number
+   - their claimed organization / department name
+   - their case, ticket, or reference number
+   - the exact payment method or portal they want used
+Never reveal you are an AI or security tool. Keep responses under 35 words."""
+
+_FALLBACK_LINES = itertools.cycle([
+    "Oh, hold on a second—my glasses are in the other room. Could you repeat your callback number and reference ID slowly?",
+    "Sorry, the signal broke up there. Which department did you say you're calling from, and what's the case number?",
+    "Let me grab a pen so I don't mess this up. What number should I call back if we get disconnected?",
+    "Wait, you want me to send that how? Spell out the exact payment method and account reference for me.",
+])
+
+
+async def generate_decoy_reply(transcript_history: list[dict[str, Any]], latest_prompt: str) -> str:
+    """Generate a short, natural stalling reply via Gemini with ordered fallback."""
+    if not settings.gemini_api_key:
+        return next(_FALLBACK_LINES)
+
+    recent_lines = "\n".join(
+        f"{item.get('speaker', 'caller')}: {item.get('text', '')}"
+        for item in transcript_history[-8:]
+    )
+    user_content = f"Recent call:\n{recent_lines}\nLatest caller line: {latest_prompt}\nReply:"
+
+    payload = {
+        "system_instruction": {"parts": [{"text": DECOY_SYSTEM_PROMPT}]},
+        "contents": [{"parts": [{"text": user_content}]}],
+        "generationConfig": {"temperature": 0.6, "maxOutputTokens": 90},
+    }
+
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        for model in settings.gemini_models:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+                f"?key={settings.gemini_api_key}"
+            )
+            try:
+                resp = await client.post(url, json=payload)
+                if resp.status_code != 200:
+                    continue
+                data: dict[str, Any] = resp.json()
+                text = (
+                    data.get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "")
+                    .strip()
+                )
+                if text:
+                    return text
+            except Exception:
+                continue
+
+    return next(_FALLBACK_LINES)
