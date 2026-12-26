@@ -1,42 +1,44 @@
 interface HeroLandingProps {
-  onStartSimulation: () => void;
-  onViewLab: () => void;
+  onTryDemo: () => void;
+  onViewCases: () => void;
 }
 
-export function HeroLanding({ onStartSimulation, onViewLab }: HeroLandingProps) {
+export function HeroLanding({ onTryDemo, onViewCases }: HeroLandingProps) {
   return (
-    <section className="hero-strip" aria-label="StayOn Overview">
-      <div className="hero-top">
-        <div>
-          <h1>A calm voice on the line before a scam becomes a transfer.</h1>
-          <p className="hero-desc">
-            StayOn joins any suspicious phone call silently, texts a clear pause check when
-            pressure starts, and takes over the line on <strong>*9</strong> so you can hang up
-            safely.
-          </p>
-        </div>
+    <section className="hero" aria-label="Welcome to StayOn">
+      <div className="hero-inner">
+        <span className="hero-tag">Phone Call Protection</span>
+        <h1>A calm voice on the phone when someone tries to rush you.</h1>
+        <p>
+          StayOn quietly listens to suspicious calls, texts you a gentle pause if something sounds
+          off, and steps in to talk for you with one tap.
+        </p>
         <div className="hero-actions">
-          <button className="btn btn-primary" onClick={onStartSimulation}>
-            Start Simulation
+          <button className="btn btn-primary" onClick={onTryDemo}>
+            Try a Live Call Demo
           </button>
-          <button className="btn btn-secondary" onClick={onViewLab}>
-            View Scam Lab
+          <button className="btn btn-secondary" onClick={onViewCases}>
+            Browse 48 Sample Calls
           </button>
         </div>
       </div>
 
-      <div className="hero-steps">
-        <span>
-          <strong>1. Join silently</strong> — Merge StayOn onto your call with zero friction
-        </span>
-        <span>·</span>
-        <span>
-          <strong>2. Calm text check</strong> — Quoted warning sent with no shame
-        </span>
-        <span>·</span>
-        <span>
-          <strong>3. Hand off on *9</strong> — StayOn stalls the caller and logs details
-        </span>
+      <div className="how-grid">
+        <div className="how-card">
+          <span className="how-num">1</span>
+          <h3>Join the call</h3>
+          <p>Tap Add Call and Merge on your phone. The other caller never hears StayOn.</p>
+        </div>
+        <div className="how-card">
+          <span className="how-num">2</span>
+          <h3>Get a calm text</h3>
+          <p>If someone demands codes, gift cards, or secrecy, we text you to slow down.</p>
+        </div>
+        <div className="how-card">
+          <span className="how-num">3</span>
+          <h3>Let StayOn take over</h3>
+          <p>Press *9 or tap one button. You hang up safely while StayOn handles the call.</p>
+        </div>
       </div>
     </section>
   );

@@ -5,11 +5,11 @@ import { PhoneGuardianView } from "./components/PhoneGuardianView";
 import { ScamLabSection } from "./components/ScamLabSection";
 import { Scenario, Session } from "./types";
 
-type TabMode = "guardian" | "lab";
+type TabMode = "home" | "cases";
 
 export function App() {
   const initialRoom = new URLSearchParams(window.location.search).get("room") || "";
-  const [tab, setTab] = useState<TabMode>("guardian");
+  const [tab, setTab] = useState<TabMode>("home");
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [selectedScenarioId, setSelectedScenarioId] = useState("S01");
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -17,7 +17,7 @@ export function App() {
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [online, setOnline] = useState(true);
   const [swapping, setSwapping] = useState(false);
-  const workspaceRef = useRef<HTMLDivElement>(null);
+  const demoRef = useRef<HTMLDivElement>(null);
 
   const loadScenarios = useCallback(async () => {
     try {
@@ -69,9 +69,9 @@ export function App() {
     const data = await res.json();
     if (data.room) {
       setActiveRoom(data.room);
-      setTab("guardian");
+      setTab("home");
       await refreshData();
-      workspaceRef.current?.scrollIntoView({ behavior: "smooth" });
+      demoRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   };
 
@@ -113,66 +113,70 @@ export function App() {
   return (
     <div className="container">
       <header className="topbar">
-        <div className="topbar-left">
-          <a className="brand" href="/">
-            <span className="brand-mark" aria-hidden="true">
-              S
-            </span>
-            <span>StayOn</span>
-          </a>
+        <a className="brand" href="/">
+          <span className="brand-mark" aria-hidden="true">
+            S
+          </span>
+          <span>StayOn</span>
+        </a>
 
-          <nav className="nav-links" aria-label="Primary Navigation">
-            <button
-              className={`nav-link ${tab === "guardian" ? "active" : ""}`}
-              onClick={() => setTab("guardian")}
-            >
-              Call Guardian
-            </button>
-            <button
-              className={`nav-link ${tab === "lab" ? "active" : ""}`}
-              onClick={() => setTab("lab")}
-            >
-              Scam Lab
-            </button>
-          </nav>
-        </div>
+        <nav className="nav-links" aria-label="Main Menu">
+          <button
+            className={`nav-link ${tab === "home" ? "active" : ""}`}
+            onClick={() => setTab("home")}
+          >
+            Live Demo
+          </button>
+          <button
+            className={`nav-link ${tab === "cases" ? "active" : ""}`}
+            onClick={() => setTab("cases")}
+          >
+            Sample Calls (48)
+          </button>
+        </nav>
 
         <div className={`conn-status ${online ? "" : "offline"}`} role="status">
           <span className="conn-dot" />
-          {online ? "Connected" : "Reconnecting"}
+          {online ? "Online" : "Reconnecting"}
         </div>
       </header>
 
-      {!initialRoom && tab === "guardian" && (
+      {!initialRoom && tab === "home" && (
         <HeroLanding
-          onStartSimulation={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
-          onViewLab={() => setTab("lab")}
+          onTryDemo={() => demoRef.current?.scrollIntoView({ behavior: "smooth" })}
+          onViewCases={() => setTab("cases")}
         />
       )}
 
-      {tab === "guardian" ? (
-        <main className="workspace-grid" ref={workspaceRef}>
-          <PhoneGuardianView
-            session={activeSession}
-            swapping={swapping}
-            onDeployDecoy={handleDeployDecoy}
-          />
-          <JudgeControlPlane
-            scenarios={scenarios}
-            sessions={sessions}
-            activeSession={activeSession}
-            selectedScenarioId={selectedScenarioId}
-            onSelectScenario={setSelectedScenarioId}
-            onSelectRoom={(room) => {
-              setActiveRoom(room);
-              const found = sessions.find((s) => s.room === room) || null;
-              setActiveSession(found);
-            }}
-            onSimulate={handleSimulate}
-            onDecoyTurn={handleDecoyTurn}
-            onEndCall={handleEndCall}
-          />
-        </main>
+      {tab === "home" ? (
+        <section ref={demoRef} aria-label="Live Call Demo">
+          <div className="section-head">
+            <h2>Try it right here</h2>
+            <p>Pick any sample call below to watch the phone screen and call notes update live.</p>
+          </div>
+          <main className="workspace-grid">
+            <PhoneGuardianView
+              session={activeSession}
+              swapping={swapping}
+              onDeployDecoy={handleDeployDecoy}
+            />
+            <JudgeControlPlane
+              scenarios={scenarios}
+              sessions={sessions}
+              activeSession={activeSession}
+              selectedScenarioId={selectedScenarioId}
+              onSelectScenario={setSelectedScenarioId}
+              onSelectRoom={(room) => {
+                setActiveRoom(room);
+                const found = sessions.find((s) => s.room === room) || null;
+                setActiveSession(found);
+              }}
+              onSimulate={handleSimulate}
+              onDecoyTurn={handleDecoyTurn}
+              onEndCall={handleEndCall}
+            />
+          </main>
+        </section>
       ) : (
         <ScamLabSection
           scenarios={scenarios}

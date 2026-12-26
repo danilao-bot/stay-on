@@ -14,100 +14,73 @@ export function ScamLabSection({ scenarios, onRunScenario }: ScamLabSectionProps
   const legitCount = scenarios.filter((s) => s.label === "legit").length;
 
   return (
-    <section aria-label="48-Case Scam Lab">
-      <div className="panel">
-        <h2>Scam Lab · 48 Benchmark Cases</h2>
-        <p style={{ marginTop: 0, color: "#475569", fontSize: "0.94rem" }}>
-          Synthetic benchmark modeled on public FBI IC3 and FTC scam descriptions alongside
-          everyday legitimate calls.
+    <section aria-label="Sample Calls">
+      <div className="section-head" style={{ marginTop: "24px" }}>
+        <h2>48 Sample Calls</h2>
+        <p>
+          Test calls modeled on public FBI and FTC scam warnings alongside normal everyday phone
+          calls.
         </p>
+      </div>
 
-        <table className="lab-table" style={{ marginBottom: "16px" }}>
-          <thead>
-            <tr>
-              <th>Baseline</th>
-              <th>Scams Caught</th>
-              <th>False Alarms</th>
-              <th>Median Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>
-                <strong>Rules baseline</strong>
-              </td>
-              <td className="mono">24 / 28 (85.7%)</td>
-              <td className="mono">0 / 20 (0.0%)</td>
-              <td className="mono">0.000s</td>
-            </tr>
-            <tr>
-              <td>
-                <strong>With model review</strong> (offline fallback verified)
-              </td>
-              <td className="mono">24 / 28 (85.7%)</td>
-              <td className="mono">0 / 20 (0.0%)</td>
-              <td className="mono">0.000s</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div className="filter-pills">
-          <button
-            className={`pill-btn ${filter === "all" ? "active" : ""}`}
-            onClick={() => setFilter("all")}
-          >
-            All ({scenarios.length})
-          </button>
-          <button
-            className={`pill-btn ${filter === "scam" ? "active" : ""}`}
-            onClick={() => setFilter("scam")}
-          >
-            Scams ({scamCount})
-          </button>
-          <button
-            className={`pill-btn ${filter === "legit" ? "active" : ""}`}
-            onClick={() => setFilter("legit")}
-          >
-            Everyday Calls ({legitCount})
-          </button>
+      <div className="stats-strip">
+        <div className="stat-box">
+          <div className="stat-val">24 / 28 (85.7%)</div>
+          <div className="stat-label">Scams caught by instant rules</div>
         </div>
-
-        <div style={{ overflowX: "auto" }}>
-          <table className="lab-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Type</th>
-                <th>Category</th>
-                <th>Transcript</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((c) => (
-                <tr key={c.id}>
-                  <td className="mono">{c.id}</td>
-                  <td>
-                    <span className={`badge ${c.label}`}>
-                      {c.label === "scam" ? "Scam" : "Everyday"}
-                    </span>
-                  </td>
-                  <td>{c.category}</td>
-                  <td>{c.transcript}</td>
-                  <td>
-                    <button
-                      className="btn btn-secondary"
-                      style={{ minHeight: "34px", padding: "4px 12px", fontSize: "0.84rem" }}
-                      onClick={() => onRunScenario(c.id)}
-                    >
-                      Simulate
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="stat-box">
+          <div className="stat-val">0 / 20 (0.0%)</div>
+          <div className="stat-label">False alarms on normal calls</div>
         </div>
+        <div className="stat-box">
+          <div className="stat-val">&lt; 1 ms</div>
+          <div className="stat-label">Offline rule check speed</div>
+        </div>
+      </div>
+
+      <div className="filter-pills">
+        <button
+          className={`pill-btn ${filter === "all" ? "active" : ""}`}
+          onClick={() => setFilter("all")}
+        >
+          All ({scenarios.length})
+        </button>
+        <button
+          className={`pill-btn ${filter === "scam" ? "active" : ""}`}
+          onClick={() => setFilter("scam")}
+        >
+          Scams ({scamCount})
+        </button>
+        <button
+          className={`pill-btn ${filter === "legit" ? "active" : ""}`}
+          onClick={() => setFilter("legit")}
+        >
+          Normal Calls ({legitCount})
+        </button>
+      </div>
+
+      <div className="case-list">
+        {filtered.map((c) => (
+          <div className="case-item" key={c.id}>
+            <div>
+              <div className="case-meta">
+                <span className={`badge ${c.label}`}>
+                  {c.label === "scam" ? "Scam" : "Normal Call"}
+                </span>
+                <strong>{c.category}</strong>
+                <span className="mono">{c.id}</span>
+              </div>
+              <div>{c.transcript}</div>
+            </div>
+            <button
+              className="btn btn-secondary"
+              style={{ flexShrink: 0 }}
+              onClick={() => onRunScenario(c.id)}
+            >
+              Try this call
+            </button>
+          </div>
+        ))}
       </div>
     </section>
   );

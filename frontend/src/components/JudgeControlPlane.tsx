@@ -13,17 +13,17 @@ interface JudgeControlPlaneProps {
   onEndCall: () => Promise<void>;
 }
 
-const STAGE_LABELS: Record<string, string> = {
-  MONITORING: "1. Monitoring",
-  ALERTED: "2. Alerted",
-  DECOY_ACTIVE: "3. Decoy Active",
-  COMPLETED: "4. Completed",
+const STEP_LABELS: Record<string, string> = {
+  MONITORING: "1. Listening",
+  ALERTED: "2. Warning Sent",
+  DECOY_ACTIVE: "3. StayOn Talking",
+  COMPLETED: "4. Done",
 };
 
-const SPEAKER_LABELS: Record<string, string> = {
+const WHO_LABELS: Record<string, string> = {
   caller: "Caller",
   scammer: "Caller",
-  decoy: "Guardian",
+  decoy: "StayOn",
   system: "Note",
 };
 
@@ -81,14 +81,14 @@ export function JudgeControlPlane({
     if (!activeSession) return;
     const iocs = activeSession.iocs;
     const summary = [
-      `StayOn Call Summary (${activeSession.room})`,
-      `Stage: ${activeSession.state} | Signal: ${activeSession.max_risk} | Reason: ${activeSession.last_tactic}`,
-      `Callback Numbers: ${iocs.callback_numbers.join(", ") || "none"}`,
-      `Account Refs: ${iocs.account_refs.join(", ") || "none"}`,
-      `Claimed Orgs: ${iocs.claimed_orgs.join(", ") || "none"}`,
-      `Payment Rails: ${iocs.payment_rails.join(", ") || "none"}`,
-      `URLs / Domains: ${(iocs.urls || []).join(", ") || "none"}`,
-      `Crypto / Wallets: ${(iocs.crypto_addresses || []).join(", ") || "none"}`,
+      `StayOn Call Notes (${activeSession.room})`,
+      `Status: ${activeSession.state} | Warning: ${activeSession.last_tactic}`,
+      `Phone numbers: ${iocs.callback_numbers.join(", ") || "none"}`,
+      `Reference IDs: ${iocs.account_refs.join(", ") || "none"}`,
+      `Companies named: ${iocs.claimed_orgs.join(", ") || "none"}`,
+      `Payment methods: ${iocs.payment_rails.join(", ") || "none"}`,
+      `Links: ${(iocs.urls || []).join(", ") || "none"}`,
+      `Crypto wallets: ${(iocs.crypto_addresses || []).join(", ") || "none"}`,
     ].join("\n");
     await navigator.clipboard.writeText(summary);
     setCopied(true);
@@ -97,63 +97,66 @@ export function JudgeControlPlane({
 
   const stages = ["MONITORING", "ALERTED", "DECOY_ACTIVE", "COMPLETED"] as const;
 
+  const savedNotes = activeSession
+    ? [
+        { label: "Phone numbers", values: activeSession.iocs.callback_numbers, mono: true },
+        { label: "Reference IDs", values: activeSession.iocs.account_refs, mono: true },
+        { label: "Companies named", values: activeSession.iocs.claimed_orgs, mono: false },
+        { label: "Payment methods", values: activeSession.iocs.payment_rails, mono: false },
+        { label: "Links", values: activeSession.iocs.urls || [], mono: true },
+        { label: "Crypto wallets", values: activeSession.iocs.crypto_addresses || [], mono: true },
+      ].filter((item) => item.values.length > 0)
+    : [];
+
   return (
     <div>
-      <section className="panel" aria-label="Call Simulator">
-        <h2>Simulator</h2>
+      <section className="card" aria-label="Pick a Sample Call">
+        <h3 className="card-title">Pick a sample call</h3>
         <div className="row" style={{ marginBottom: "10px" }}>
           <select
             aria-label="Select Scenario"
-            title={
-              selectedScenario
-                ? `[${selectedScenario.label.toUpperCase()} · ${selectedScenario.category}] ${selectedScenario.id}: ${selectedScenario.transcript}`
-                : ""
-            }
+            title={selectedScenario ? `${selectedScenario.id}: ${selectedScenario.transcript}` : ""}
             value={selectedScenarioId}
             onChange={(e) => onSelectScenario(e.target.value)}
             style={{ flex: 2, minWidth: "240px" }}
           >
             {scenarios.map((c) => (
-              <option
-                key={c.id}
-                value={c.id}
-                title={`[${c.label.toUpperCase()} · ${c.category}] ${c.id}: ${c.transcript}`}
-              >
-                {c.id} · {c.category} — {c.transcript.slice(0, 44)}...
+              <option key={c.id} value={c.id}>
+                {c.label === "scam" ? "Scam" : "Normal"} · {c.category} ({c.id})
               </option>
             ))}
           </select>
           <input
             type="text"
-            aria-label="Phone Number"
-            placeholder="+15550001111 (optional)"
+            aria-label="Your Phone Number"
+            placeholder="Phone number (optional)"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            style={{ flex: 1, minWidth: "180px" }}
+            style={{ flex: 1, minWidth: "170px" }}
           />
           <button
             className="btn btn-primary"
             disabled={simulating || scenarios.length === 0}
             onClick={handleSimulate}
           >
-            {simulating ? "Connecting..." : "Simulate Call"}
+            {simulating ? "Starting..." : "Start Sample Call"}
           </button>
         </div>
 
         {sessions.length > 0 && (
           <div className="row">
             <span style={{ fontSize: "0.86rem", color: "#475569", fontWeight: 700 }}>
-              Active Room:
+              Recent calls:
             </span>
             <select
-              aria-label="Active Session"
+              aria-label="Recent Calls"
               value={activeSession?.room || ""}
               onChange={(e) => onSelectRoom(e.target.value)}
-              style={{ maxWidth: "340px" }}
+              style={{ maxWidth: "320px" }}
             >
               {sessions.map((s) => (
                 <option key={s.room} value={s.room}>
-                  {s.room} ({s.state})
+                  {s.room} · {STEP_LABELS[s.state] || s.state}
                 </option>
               ))}
             </select>
@@ -161,11 +164,11 @@ export function JudgeControlPlane({
         )}
       </section>
 
-      <section className="panel" aria-label="Call Progress">
-        <h2>Call Progress</h2>
-        <div className="timeline">
+      <section className="card" aria-label="What Is Happening">
+        <h3 className="card-title">What&apos;s happening now</h3>
+        <div className="steps-bar">
           {stages.map((st) => {
-            let cls = "stage";
+            let cls = "step-pill";
             if (activeSession?.state === st) {
               if (st === "ALERTED") cls += " alerted";
               else if (st === "DECOY_ACTIVE") cls += " decoy";
@@ -173,7 +176,7 @@ export function JudgeControlPlane({
             }
             return (
               <div key={st} className={cls}>
-                {STAGE_LABELS[st]}
+                {STEP_LABELS[st]}
               </div>
             );
           })}
@@ -181,123 +184,90 @@ export function JudgeControlPlane({
 
         {!activeSession ? (
           <p style={{ margin: 0, color: "#475569", fontSize: "0.94rem" }}>
-            No call selected. Choose a scenario above and click <strong>Simulate Call</strong>.
+            Click <strong>Start Sample Call</strong> above to watch StayOn check a call.
           </p>
         ) : (
-          <>
-            <div className="kv">
-              <span>Room</span>
-              <span className="mono">{activeSession.room}</span>
+          <div className="info-list">
+            <div className="info-row">
+              <span className="info-label">Risk level</span>
+              <span className={`badge ${activeSession.max_risk}`}>{activeSession.max_risk}</span>
             </div>
-            <div className="kv">
-              <span>Signal</span>
+            <div className="info-row">
+              <span className="info-label">Why we paused</span>
+              <span>{(activeSession.last_tactic || "nothing suspicious").replace(/_/g, " ")}</span>
+            </div>
+            <div className="info-row">
+              <span className="info-label">Words heard</span>
               <span>
-                <span className={`badge ${activeSession.max_risk}`}>{activeSession.max_risk}</span>
+                {activeSession.last_quote ? `"${activeSession.last_quote}"` : "No warning words"}
               </span>
             </div>
-            <div className="kv">
-              <span>Reason</span>
-              <span>{(activeSession.last_tactic || "none").replace(/_/g, " ")}</span>
-            </div>
-            <div className="kv">
-              <span>Quoted line</span>
-              <span>
-                {activeSession.last_quote ? `"${activeSession.last_quote}"` : "No trigger quoted"}
-              </span>
-            </div>
-          </>
+          </div>
         )}
       </section>
 
       {activeSession?.state === "DECOY_ACTIVE" && (
-        <section className="panel" aria-label="Live Handoff">
-          <h2>Live Handoff</h2>
+        <section className="card" aria-label="Test What Happens Next">
+          <h3 className="card-title">Test what happens next</h3>
           <div className="row">
             <input
               type="text"
-              aria-label="Caller line"
+              aria-label="What the caller says next"
               value={scammerLine}
               onChange={(e) => setScammerLine(e.target.value)}
               style={{ flex: 1 }}
             />
             <button className="btn btn-safe" disabled={decoyBusy} onClick={handleDecoyTurn}>
-              {decoyBusy ? "Sending..." : "Send Line"}
+              {decoyBusy ? "Replying..." : "Send Caller Reply"}
             </button>
             <button className="btn btn-secondary" disabled={ending} onClick={handleEndCall}>
-              {ending ? "Ending..." : "End Call"}
+              {ending ? "Finishing..." : "Finish Call"}
             </button>
           </div>
         </section>
       )}
 
-      <section className="panel" aria-label="Details Found">
-        <div className="panel-header">
-          <h2>Details Found</h2>
+      <section className="card" aria-label="Saved Call Notes">
+        <div className="card-head">
+          <h3 className="card-title">Saved call notes</h3>
           {activeSession && (
             <button
               className="btn btn-secondary"
-              style={{ minHeight: "34px", padding: "4px 12px", fontSize: "0.84rem" }}
+              style={{ minHeight: "34px", padding: "4px 12px", fontSize: "0.85rem" }}
               onClick={handleCopySummary}
             >
-              {copied ? "Copied" : "Copy Summary"}
+              {copied ? "Copied ✓" : "Copy Notes"}
             </button>
           )}
         </div>
-        {!activeSession ? (
+        {!activeSession || savedNotes.length === 0 ? (
           <p style={{ margin: 0, color: "#475569", fontSize: "0.94rem" }}>
-            Callback numbers, account references, organizations, payment methods, links, and
-            wallet addresses will appear here.
+            No phone numbers, links, or payment details captured yet.
           </p>
         ) : (
-          <>
-            <div className="kv">
-              <span>Callback Numbers</span>
-              <span className="mono">
-                {activeSession.iocs.callback_numbers.join(", ") || "None captured"}
-              </span>
-            </div>
-            <div className="kv">
-              <span>Account Refs</span>
-              <span className="mono">
-                {activeSession.iocs.account_refs.join(", ") || "None captured"}
-              </span>
-            </div>
-            <div className="kv">
-              <span>Claimed Orgs</span>
-              <span>{activeSession.iocs.claimed_orgs.join(", ") || "None captured"}</span>
-            </div>
-            <div className="kv">
-              <span>Payment Rails</span>
-              <span>{activeSession.iocs.payment_rails.join(", ") || "None captured"}</span>
-            </div>
-            <div className="kv">
-              <span>URLs / Domains</span>
-              <span className="mono">
-                {(activeSession.iocs.urls || []).join(", ") || "None captured"}
-              </span>
-            </div>
-            <div className="kv">
-              <span>Crypto / Wallets</span>
-              <span className="mono">
-                {(activeSession.iocs.crypto_addresses || []).join(", ") || "None captured"}
-              </span>
-            </div>
-          </>
+          <div className="info-list">
+            {savedNotes.map((item) => (
+              <div className="info-row" key={item.label}>
+                <span className="info-label">{item.label}</span>
+                <span className={item.mono ? "mono" : ""}>{item.values.join(", ")}</span>
+              </div>
+            ))}
+          </div>
         )}
       </section>
 
-      <section className="panel" aria-label="Transcript">
-        <h2>Transcript</h2>
-        <div className="transcript-list">
+      <section className="card" aria-label="Call Conversation">
+        <h3 className="card-title">Call conversation</h3>
+        <div className="chat-list">
           {!activeSession || activeSession.transcript.length === 0 ? (
-            <div className="transcript-item" style={{ color: "#475569" }}>
-              Waiting for call audio...
+            <div className="chat-bubble" style={{ color: "#475569" }}>
+              Conversation lines will appear here once a call starts.
             </div>
           ) : (
             activeSession.transcript.map((line, i) => (
-              <div className="transcript-item" key={`${line.ts}-${i}`}>
-                <span className={`speaker-tag ${line.speaker}`}>
-                  {SPEAKER_LABELS[line.speaker] || line.speaker}
+              <div className="chat-bubble" key={`${line.ts}-${i}`}>
+                <span className={`chat-who ${line.speaker}`}>
+                  {WHO_LABELS[line.speaker] || line.speaker}
                 </span>
                 {line.text}
               </div>
