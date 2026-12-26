@@ -15,8 +15,8 @@ def test_dashboard_and_scenarios_endpoint(tmp_path):
     client = _client_with_temp_store(tmp_path)
     home = client.get("/")
     assert home.status_code == 200
-    assert "Deploy Decoy" in home.text
-    assert "Simulate Call" in home.text
+    assert "StayOn" in home.text
+    assert '<div id="root"></div>' in home.text
 
     scenarios = client.get("/judge/scenarios").json()
     assert len(scenarios) == 48
@@ -45,6 +45,20 @@ def test_judge_simulate_scam_local_pipeline_and_web_deploy(tmp_path):
         swap = client.post("/dtmf/swap", json={"room": "LS_JUDGE_S01", "trigger": "sms_web"})
         assert swap.status_code == 200
         assert swap.json()["state"] == "DECOY_ACTIVE"
+
+        turn = client.post(
+            "/judge/decoy-turn",
+            json={
+                "room": "LS_JUDGE_S01",
+                "scammer_line": "Wire to TX-8841 or call +1-555-0194 from Treasury.",
+            },
+        )
+        assert turn.status_code == 200
+        assert "+1-555-0194" in turn.json()["iocs"]["callback_numbers"]
+
+        end = client.post("/judge/end-call", json={"room": "LS_JUDGE_S01"})
+        assert end.status_code == 200
+        assert end.json()["state"] == "COMPLETED"
 
 
 def test_cases_48_json_schema():

@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Connect, ConversationRelay, Dial, Start, Stream, VoiceResponse
 
@@ -16,10 +18,28 @@ from app.risk_engine import evaluate_risk
 from app.store import SessionStore
 from app.twilio_client import build_calm_alert_sms, build_summary_sms, get_twilio_client, send_sms
 
-app = FastAPI(title="StayOn Control Plane", version="0.4.0")
+app = FastAPI(title="StayOn Control Plane", version="0.5.0")
 store = SessionStore(settings.sqlite_path)
 STATIC_DIR = Path(__file__).parent / "static"
+ASSETS_DIR = STATIC_DIR / "assets"
+ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 CASES_PATH = Path(__file__).resolve().parent.parent / "lab" / "cases_48.json"
+
+
+class JudgeDecoyTurnRequest(BaseModel):
+    """Payload to simulate a scammer utterance against the active decoy."""
+
+    room: str
+    scammer_line: str = (
+        "Send a Wire transfer for reference TX-8841 or call +1-555-0194 from Treasury right now."
+    )
+
+
+class JudgeRoomRequest(BaseModel):
+    """Payload targeting a specific room."""
+
+    room: str
 
 
 def _verify_hmac(raw_body: bytes, sig: str | None) -> bool:
@@ -104,6 +124,38 @@ async def judge_simulate_scam(req: JudgeSimulateRequest) -> dict:
             await _process_transcript_chunk(room, [], match["transcript"])
 
     return {"status": "queued", "room": room, "call_sid": call_sid}
+
+
+@app.post("/judge/decoy-turn")
+async def judge_decoy_turn(req: JudgeDecoyTurnRequest) -> dict:
+    """Simulate a scammer speaking while the AI decoy is active, extracting IOCs live."""
+    sess = store.get(req.room)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Unknown room")
+    if sess["state"] != CallState.DECOY_ACTIVE.value:
+        raise HTTPException(status_code=409, detail="Decoy is not active for this room")
+
+    line = req.scammer_line.strip()
+    store.append_transcript(req.room, "scammer", line)
+    iocs = store.merge_iocs(req.room, extract_iocs(line))
+    reply = await generate_decoy_reply(sess.get("transcript", []), line)
+    store.append_transcript(req.room, "decoy", reply)
+    return {"status": "ok", "room": req.room, "reply": reply, "iocs": iocs}
+
+
+@app.post("/judge/end-call")
+def judge_end_call(req: JudgeRoomRequest) -> dict:
+    """End a Judge Mode session and transition it to COMPLETED."""
+    sess = store.get(req.room)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Unknown room")
+    ok, state = store.transition(req.room, CallState.COMPLETED)
+    if not ok:
+        return {"status": "rejected", "state": state}
+    updated = store.get(req.room) or sess
+    if updated.get("victim_phone"):
+        send_sms(updated["victim_phone"], build_summary_sms(updated))
+    return {"status": "completed", "room": req.room, "state": state}
 
 
 @app.get("/sessions")
