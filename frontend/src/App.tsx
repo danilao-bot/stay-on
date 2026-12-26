@@ -113,36 +113,40 @@ export function App() {
   return (
     <div className="container">
       <header className="topbar">
-        <a className="brand" href="/">
-          <span className="brand-badge" aria-hidden="true">S</span>
-          <span>StayOn</span>
-        </a>
+        <div className="topbar-left">
+          <a className="brand" href="/">
+            <span className="brand-mark" aria-hidden="true">
+              S
+            </span>
+            <span>StayOn</span>
+          </a>
 
-        <nav className="nav-tabs" aria-label="Primary Navigation">
-          <button
-            className={`nav-tab ${tab === "guardian" ? "active" : ""}`}
-            onClick={() => setTab("guardian")}
-          >
-            Live Guardian &amp; Judge Mode
-          </button>
-          <button
-            className={`nav-tab ${tab === "lab" ? "active" : ""}`}
-            onClick={() => setTab("lab")}
-          >
-            48-Case Scam Lab
-          </button>
-        </nav>
+          <nav className="nav-links" aria-label="Primary Navigation">
+            <button
+              className={`nav-link ${tab === "guardian" ? "active" : ""}`}
+              onClick={() => setTab("guardian")}
+            >
+              Call Guardian
+            </button>
+            <button
+              className={`nav-link ${tab === "lab" ? "active" : ""}`}
+              onClick={() => setTab("lab")}
+            >
+              Scam Lab
+            </button>
+          </nav>
+        </div>
 
-        <div className={`status-pill ${online ? "" : "offline"}`} role="status">
-          <span className={`dot ${online ? "pulse" : ""}`} />
-          {online ? "System Online" : "Reconnecting to StayOn..."}
+        <div className={`conn-status ${online ? "" : "offline"}`} role="status">
+          <span className="conn-dot" />
+          {online ? "Connected" : "Reconnecting"}
         </div>
       </header>
 
       {!initialRoom && tab === "guardian" && (
         <HeroLanding
-          onTryJudgeMode={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
-          onOpenLab={() => setTab("lab")}
+          onStartSimulation={() => workspaceRef.current?.scrollIntoView({ behavior: "smooth" })}
+          onViewLab={() => setTab("lab")}
         />
       )}
 

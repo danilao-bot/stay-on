@@ -7,6 +7,8 @@ export interface IOCRecord {
   account_refs: string[];
   claimed_orgs: string[];
   payment_rails: string[];
+  urls: string[];
+  crypto_addresses: string[];
 }
 
 export interface TranscriptLine {
