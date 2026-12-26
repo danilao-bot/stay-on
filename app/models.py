@@ -30,6 +30,8 @@ class IOCRecord(BaseModel):
     account_refs: list[str] = Field(default_factory=list)
     claimed_orgs: list[str] = Field(default_factory=list)
     payment_rails: list[str] = Field(default_factory=list)
+    urls: list[str] = Field(default_factory=list)
+    crypto_addresses: list[str] = Field(default_factory=list)
 
 
 class RiskVerdict(BaseModel):

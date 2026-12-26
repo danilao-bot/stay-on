@@ -85,6 +85,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 * **1-Screen Live Dashboard & Judge Mode:** Open `http://localhost:8000/` (no login required), pick any of the 48 FBI/FTC scenarios, click **Simulate Call**, inspect the live state machine and IOC Intelligence Card, and click **Deploy Decoy (`*9`)**.
+* **Local Offline Replay Mode:** Set `ENV=dev` and stream `transcript_chunk` events to `WS /ws/monitor` (or use Judge Mode) to verify STT → `max(rule_floor, llm_risk)` → calm SMS → IOC extraction with zero Twilio credits.
 * **Run Unit & Integration Tests:**
   ```bash
   python -m pytest -q
@@ -93,3 +94,9 @@ uvicorn app.main:app --reload --port 8000
   ```bash
   python -m lab.run_benchmark
   ```
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE). *(Built on the LineShield three-way call guardian architecture.)*

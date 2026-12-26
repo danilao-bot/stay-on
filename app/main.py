@@ -11,15 +11,15 @@ from twilio.twiml.voice_response import Connect, ConversationRelay, Dial, Start,
 
 from app.config import settings
 from app.decoy_agent import generate_decoy_reply
-from app.deepgram_bridge import DeepgramStreamBridge
+from app.deepgram_bridge import DeepgramStreamer
 from app.ioc_extractor import extract_iocs
 from app.models import CallState, JudgeSimulateRequest
 from app.risk_engine import evaluate_risk
-from app.store import SessionStore
+from app.store import SessionRepository, SessionStore
 from app.twilio_client import build_calm_alert_sms, build_summary_sms, get_twilio_client, send_sms
 
-app = FastAPI(title="StayOn Control Plane", version="0.5.0")
-store = SessionStore(settings.sqlite_path)
+app = FastAPI(title="StayOn Control Plane", version="0.6.0")
+store: SessionRepository = SessionStore(settings.sqlite_path)
 STATIC_DIR = Path(__file__).parent / "static"
 ASSETS_DIR = STATIC_DIR / "assets"
 ASSETS_DIR.mkdir(parents=True, exist_ok=True)
@@ -43,7 +43,7 @@ class JudgeRoomRequest(BaseModel):
 
 
 def _verify_hmac(raw_body: bytes, sig: str | None) -> bool:
-    """Verify optional X-StayOn-Signature HMAC-SHA256 header."""
+    """Verify mandatory X-StayOn-Signature HMAC-SHA256 header."""
     if not settings.webhook_hmac_secret or not sig:
         return False
     expected = hmac.new(settings.webhook_hmac_secret.encode(), raw_body, hashlib.sha256).hexdigest()
@@ -51,8 +51,8 @@ def _verify_hmac(raw_body: bytes, sig: str | None) -> bool:
 
 
 def _require_twilio_signature(request: Request, form_params: dict[str, str]) -> None:
-    """Validate X-Twilio-Signature when VALIDATE_TWILIO_SIGNATURE=true."""
-    if not settings.validate_twilio_signature:
+    """Enforce X-Twilio-Signature when TWILIO_AUTH_TOKEN is configured (unless ENV=dev)."""
+    if not settings.enforce_twilio_signature:
         return
     if not settings.twilio_auth_token:
         raise HTTPException(status_code=500, detail="TWILIO_AUTH_TOKEN not configured")
@@ -62,26 +62,36 @@ def _require_twilio_signature(request: Request, form_params: dict[str, str]) -> 
         raise HTTPException(status_code=403, detail="Invalid Twilio signature")
 
 
-def _activate_decoy(room: str) -> tuple[bool, str]:
-    """Atomically transition room to DECOY_ACTIVE, unmute decoy, mute victim, and notify victim."""
-    ok, state = store.transition(room, CallState.DECOY_ACTIVE)
-    if not ok:
-        return False, state
-
-    sess = store.get(room) or {}
+def _execute_conference_swap(room: str, sess: dict) -> None:
+    """Atomically unmute decoy and mute victim in Twilio Conference by CallSid/label."""
     client = get_twilio_client()
     if client is not None:
-        if sess.get("decoy_sid"):
-            client.conferences(room).participants(sess["decoy_sid"]).update(muted=False)
-        if sess.get("victim_call_sid"):
-            client.conferences(room).participants(sess["victim_call_sid"]).update(muted=True)
-
+        decoy_target = sess.get("decoy_sid") or "decoy"
+        victim_target = sess.get("victim_call_sid") or "victim"
+        client.conferences(room).participants(decoy_target).update(muted=False)
+        client.conferences(room).participants(victim_target).update(muted=True)
+    store.set_pending_swap(room, False)
     if sess.get("victim_phone"):
         send_sms(
             sess["victim_phone"],
             "StayOn decoy is now live. You can safely hang up—we'll text your summary when it ends.",
         )
-    return True, state
+
+
+def _activate_decoy(room: str) -> tuple[bool, str, bool]:
+    """Transition to DECOY_ACTIVE and either execute swap immediately or queue until decoy joins."""
+    ok, state = store.transition(room, CallState.DECOY_ACTIVE)
+    if not ok:
+        return False, state, False
+
+    sess = store.get(room) or {}
+    client = get_twilio_client()
+    if client is not None and not sess.get("decoy_joined"):
+        store.set_pending_swap(room, True)
+        return True, state, True
+
+    _execute_conference_swap(room, sess)
+    return True, state, False
 
 
 @app.get("/")
@@ -98,7 +108,7 @@ def health() -> dict[str, str]:
 
 @app.get("/judge/scenarios")
 def list_judge_scenarios() -> list[dict]:
-    """Return the 30-case Voice Scam Lab scenarios for Judge Mode."""
+    """Return the 48-case Voice Scam Lab scenarios for Judge Mode."""
     return json.loads(CASES_PATH.read_text(encoding="utf-8"))
 
 
@@ -203,10 +213,35 @@ async def voice_merge(request: Request) -> Response:
     dial = Dial()
     dial.conference(
         room,
+        participant_label="victim",
         start_conference_on_enter=True,
         end_conference_on_exit=False,
         status_callback=f"https://{settings.public_host}/webhooks/conference?room={room}",
         status_callback_event="start end join leave",
+    )
+    vr.append(dial)
+    return Response(content=str(vr), media_type="application/xml")
+
+
+@app.post("/voice/monitor-twiml")
+async def monitor_twiml(request: Request, room: str) -> Response:
+    """TwiML for dedicated muted monitor leg with explicit participant_label='monitor'."""
+    form = await request.form()
+    _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
+    vr = VoiceResponse()
+    start = Start()
+    stream = Stream(url=f"wss://{settings.public_host}/ws/monitor", track="inbound_track")
+    stream.parameter(name="room", value=room)
+    start.append(stream)
+    vr.append(start)
+
+    dial = Dial()
+    dial.conference(
+        room,
+        participant_label="monitor",
+        muted=True,
+        start_conference_on_enter=False,
+        end_conference_on_exit=False,
     )
     vr.append(dial)
     return Response(content=str(vr), media_type="application/xml")
@@ -219,7 +254,13 @@ async def decoy_twiml(request: Request, room: str) -> Response:
     _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
     vr = VoiceResponse()
     dial = Dial()
-    dial.conference(room, muted=True, start_conference_on_enter=False, end_conference_on_exit=False)
+    dial.conference(
+        room,
+        participant_label="decoy",
+        muted=True,
+        start_conference_on_enter=False,
+        end_conference_on_exit=False,
+    )
     vr.append(dial)
     return Response(content=str(vr), media_type="application/xml")
 
@@ -254,45 +295,59 @@ async def dtmf_swap(request: Request) -> dict:
 
     content_type = request.headers.get("content-type", "")
     if "application/json" in content_type:
+        if settings.webhook_hmac_secret and not _verify_hmac(raw, sig):
+            raise HTTPException(status_code=401, detail="Invalid or missing signature")
         body = json.loads(raw or "{}")
         room = room or body.get("room")
         digits = str(body.get("digits", ""))
         trigger = str(body.get("trigger", ""))
     else:
         form = await request.form()
+        _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
         room = room or str(form.get("room", ""))
         digits = str(form.get("Digits", ""))
         trigger = str(form.get("trigger", ""))
 
-    if sig and not _verify_hmac(raw, sig):
-        raise HTTPException(status_code=401, detail="Invalid signature")
     if digits not in {"*9", "9"} and trigger != "sms_web":
         return {"status": "ignored", "digits": digits}
     if not room or not store.get(room):
         raise HTTPException(status_code=404, detail="Unknown room")
 
-    ok, state = _activate_decoy(room)
+    ok, state, queued = _activate_decoy(room)
     if not ok:
         return {"status": "rejected", "state": state}
-    return {"status": "decoy_active", "room": room, "state": state}
+    if queued:
+        return {"status": "swap_queued", "room": room, "state": state, "pending_swap": True}
+    return {"status": "decoy_active", "room": room, "state": state, "pending_swap": False}
 
 
 @app.post("/webhooks/conference")
 async def conference_webhook(request: Request) -> dict:
-    """Handle Twilio Conference lifecycle events and send post-call IOC summary."""
+    """Handle Twilio Conference lifecycle events, participant join/leave, and pending swaps."""
     form = await request.form()
     _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
     room = request.query_params.get("room") or str(form.get("FriendlyName", ""))
     event = str(form.get("StatusCallbackEvent", ""))
+    label = str(form.get("ParticipantLabel", "")).lower()
+    call_sid = str(form.get("CallSid", ""))
+
     sess = store.get(room)
     if not sess:
         return {"status": "ignored", "room": room}
 
-    if event == "conference-end":
+    if event == "participant-join" and label:
+        store.set_participant_joined(room, label, True, call_sid=call_sid or None)
+        updated = store.get(room) or sess
+        if label == "decoy" and updated.get("pending_swap"):
+            _execute_conference_swap(room, updated)
+    elif event == "participant-leave" and label:
+        store.set_participant_joined(room, label, False)
+    elif event == "conference-end":
         store.transition(room, CallState.COMPLETED)
         updated = store.get(room) or sess
         if updated.get("victim_phone"):
             send_sms(updated["victim_phone"], build_summary_sms(updated))
+
     return {"status": "recorded", "room": room, "event": event}
 
 
@@ -322,7 +377,7 @@ async def _process_transcript_chunk(room: str, rolling_transcript: list[str], te
 
 @app.websocket("/ws/monitor")
 async def ws_monitor(ws: WebSocket) -> None:
-    """Receive Twilio Media Streams frames (or direct transcript_chunk test frames)."""
+    """Receive Twilio Media Streams frames (connected/start/media/stop) or transcript_chunk."""
     await ws.accept()
     room = "LS_UNKNOWN"
     rolling_transcript: list[str] = []
@@ -330,20 +385,22 @@ async def ws_monitor(ws: WebSocket) -> None:
     async def on_deepgram_text(text: str) -> None:
         await _process_transcript_chunk(room, rolling_transcript, text)
 
-    bridge = DeepgramStreamBridge(on_transcript=on_deepgram_text)
+    streamer = DeepgramStreamer(on_transcript=on_deepgram_text)
     try:
         while True:
             raw = await ws.receive_text()
             msg = json.loads(raw)
             event = msg.get("event")
-            if event == "start":
+            if event == "connected":
+                continue
+            elif event == "start":
                 params = msg.get("start", {}).get("customParameters", {})
                 room = params.get("room", room)
                 store.create_or_get(room=room)
-                await bridge.connect()
+                await streamer.connect()
             elif event == "media":
                 payload = msg.get("media", {}).get("payload", "")
-                await bridge.send_mulaw_base64(payload)
+                await streamer.send_mulaw_base64(payload)
             elif event == "transcript_chunk":
                 await _process_transcript_chunk(room, rolling_transcript, str(msg.get("text", "")))
             elif event == "stop":
@@ -351,7 +408,7 @@ async def ws_monitor(ws: WebSocket) -> None:
     except WebSocketDisconnect:
         return
     finally:
-        await bridge.close()
+        await streamer.close()
 
 
 @app.websocket("/ws/decoy")

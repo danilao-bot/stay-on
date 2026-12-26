@@ -11,7 +11,7 @@ DEEPGRAM_WS_URL = (
 )
 
 
-class DeepgramStreamBridge:
+class DeepgramStreamer:
     """Bridges Twilio Media Streams mulaw 8kHz audio to Deepgram Live STT."""
 
     def __init__(self, on_transcript: Callable[[str], Awaitable[None]]) -> None:
@@ -20,7 +20,7 @@ class DeepgramStreamBridge:
         self._recv_task: asyncio.Task[None] | None = None
 
     async def connect(self) -> bool:
-        """Open Deepgram WebSocket connection if DEEPGRAM_API_KEY is configured."""
+        """Open Deepgram WebSocket connection when DEEPGRAM_API_KEY is configured."""
         if not settings.deepgram_api_key:
             return False
         headers = {"Authorization": f"Token {settings.deepgram_api_key}"}
@@ -29,14 +29,14 @@ class DeepgramStreamBridge:
         return True
 
     async def send_mulaw_base64(self, payload_b64: str) -> None:
-        """Decode base64 mulaw audio from Twilio Media Streams and forward to Deepgram."""
+        """Decode base64 audio/x-mulaw 8kHz from Twilio Media Streams and forward to Deepgram."""
         if self._ws is None or not payload_b64:
             return
         audio_bytes = base64.b64decode(payload_b64)
         await self._ws.send(audio_bytes)
 
     async def _receive_loop(self) -> None:
-        """Listen for Deepgram transcription results and emit final utterances."""
+        """Listen for Deepgram transcription results and emit finalized utterances."""
         if self._ws is None:
             return
         try:
@@ -63,3 +63,6 @@ class DeepgramStreamBridge:
         if self._recv_task is not None:
             self._recv_task.cancel()
             self._recv_task = None
+
+
+DeepgramStreamBridge = DeepgramStreamer

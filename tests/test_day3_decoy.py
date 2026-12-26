@@ -33,6 +33,7 @@ def test_dtmf_swap_unmutes_decoy_mutes_victim_and_checks_hmac(tmp_path):
     client = _client_with_temp_store(tmp_path)
     client.post("/voice/merge", data={"CallSid": "CA300", "From": "+15553334444"})
     main_mod.store.set_legs("LS_CA300", decoy_sid="CA_DEC_300")
+    main_mod.store.set_participant_joined("LS_CA300", "decoy", True, call_sid="CA_DEC_300")
 
     mock_client = MagicMock()
     payload = json.dumps({"room": "LS_CA300", "trigger": "sms_web"}).encode()

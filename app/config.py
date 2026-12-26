@@ -6,6 +6,7 @@ from dataclasses import dataclass
 class Settings:
     """Application configuration loaded from environment variables."""
 
+    env: str = os.getenv("ENV", "prod")
     public_host: str = os.getenv("PUBLIC_HOST", "localhost:8000")
     twilio_account_sid: str = os.getenv("TWILIO_ACCOUNT_SID", "")
     twilio_auth_token: str = os.getenv("TWILIO_AUTH_TOKEN", "")
@@ -27,6 +28,13 @@ class Settings:
         if self.database_url.startswith("sqlite:///"):
             return self.database_url[len("sqlite:///"):]
         return self.database_url
+
+    @property
+    def enforce_twilio_signature(self) -> bool:
+        """Enforce Twilio webhook signature when auth token is set (unless ENV=dev) or explicitly enabled."""
+        if self.validate_twilio_signature:
+            return True
+        return bool(self.twilio_auth_token) and self.env.lower() != "dev"
 
 
 settings = Settings()
