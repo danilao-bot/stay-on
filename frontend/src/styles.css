@@ -278,6 +278,7 @@ select, input[type="text"] {
 
 @media (max-width: 960px) {
   .workspace-grid { grid-template-columns: 1fr; }
+  .phone-frame { position: static; }
 }
 
 /* Realistic Mobile Phone Frame */

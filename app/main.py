@@ -87,7 +87,7 @@ def _activate_decoy(room: str) -> tuple[bool, str]:
 @app.get("/")
 def dashboard() -> FileResponse:
     """Serve the 1-screen Live Guardian & Judge Mode dashboard."""
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")
