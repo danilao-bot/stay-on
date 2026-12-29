@@ -7,9 +7,12 @@ interface JudgeControlPlaneProps {
   activeSession: Session | null;
   selectedScenarioId: string;
   swapping: boolean;
+  micActive: boolean;
+  micError: string;
   onSelectScenario: (id: string) => void;
   onSelectRoom: (room: string) => void;
   onSimulate: (scenarioId: string, phone: string) => Promise<void>;
+  onToggleMic: () => Promise<void>;
   onDeployDecoy: () => Promise<void>;
   onDecoyTurn: (scammerLine: string) => Promise<void>;
   onEndCall: () => Promise<void>;
@@ -49,9 +52,12 @@ export function JudgeControlPlane({
   activeSession,
   selectedScenarioId,
   swapping,
+  micActive,
+  micError,
   onSelectScenario,
   onSelectRoom,
   onSimulate,
+  onToggleMic,
   onDeployDecoy,
   onDecoyTurn,
   onEndCall,
@@ -191,7 +197,20 @@ export function JudgeControlPlane({
             >
               {simulating ? "Starting..." : "Start Call"}
             </button>
+            <button
+              className={`btn ${micActive ? "btn-handoff" : "btn-secondary"}`}
+              style={micActive ? { width: "auto", minHeight: "44px" } : undefined}
+              type="button"
+              onClick={onToggleMic}
+            >
+              {micActive ? "Stop Mic" : "Use Live Mic"}
+            </button>
           </div>
+        )}
+        {micError && (
+          <p style={{ margin: "10px 0 0", color: "#9e3528", fontSize: "0.9rem", fontWeight: 700 }}>
+            {micError}
+          </p>
         )}
       </section>
 

@@ -4,6 +4,7 @@ import { HeroLanding } from "./components/HeroLanding";
 import { JudgeControlPlane } from "./components/JudgeControlPlane";
 import { PhoneGuardianView } from "./components/PhoneGuardianView";
 import { ScamLabSection } from "./components/ScamLabSection";
+import { MicSessionHandle, startLiveMicStream } from "./micStream";
 import { Scenario, Session } from "./types";
 
 type TabMode = "home" | "cases";
@@ -31,6 +32,9 @@ export function App() {
   const [swapping, setSwapping] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [micActive, setMicActive] = useState(false);
+  const [micError, setMicError] = useState("");
+  const micRef = useRef<MicSessionHandle | null>(null);
   const demoRef = useRef<HTMLDivElement>(null);
 
   const loadScenarios = useCallback(async () => {
@@ -148,6 +152,30 @@ export function App() {
     setActiveRoom("");
     setActiveSession(null);
     await refreshData();
+  };
+
+  const handleToggleMic = async () => {
+    if (micActive) {
+      micRef.current?.stop();
+      micRef.current = null;
+      setMicActive(false);
+      return;
+    }
+    setMicError("");
+    const room = `LS_JUDGE_MIC_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    try {
+      const handle = await startLiveMicStream(room, (msg) => {
+        setMicError(msg);
+        setMicActive(false);
+      });
+      micRef.current = handle;
+      setActiveRoom(room);
+      setMicActive(true);
+      await refreshData();
+    } catch {
+      setMicError("Microphone permission denied or unavailable.");
+      setMicActive(false);
+    }
   };
 
   return (
@@ -286,6 +314,8 @@ export function App() {
                 activeSession={activeSession}
                 selectedScenarioId={selectedScenarioId}
                 swapping={swapping}
+                micActive={micActive}
+                micError={micError}
                 onSelectScenario={setSelectedScenarioId}
                 onSelectRoom={(room) => {
                   setActiveRoom(room);
@@ -293,6 +323,7 @@ export function App() {
                   setActiveSession(found);
                 }}
                 onSimulate={handleSimulate}
+                onToggleMic={handleToggleMic}
                 onDeployDecoy={handleDeployDecoy}
                 onDecoyTurn={handleDecoyTurn}
                 onEndCall={handleEndCall}
