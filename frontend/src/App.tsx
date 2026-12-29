@@ -30,6 +30,7 @@ export function App() {
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [swapping, setSwapping] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const demoRef = useRef<HTMLDivElement>(null);
 
   const loadScenarios = useCallback(async () => {
@@ -151,6 +152,9 @@ export function App() {
 
   return (
     <div className="container">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <header className="topbar">
         <a className="brand" href="/">
           <BrandIcon size={30} />
@@ -186,15 +190,51 @@ export function App() {
             <GitHubIcon />
             <span>GitHub</span>
           </a>
+          <button
+            type="button"
+            className="menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-nav"
+            aria-label="Toggle navigation menu"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {menuOpen ? "Close" : "Menu"}
+          </button>
         </div>
       </header>
+
+      <nav id="mobile-nav" className={`mobile-drawer ${menuOpen ? "open" : ""}`} aria-label="Mobile Menu">
+        <button
+          className={`nav-link ${tab === "home" ? "active" : ""}`}
+          onClick={() => {
+            setTab("home");
+            setWorkspaceView("split");
+            setMenuOpen(false);
+          }}
+        >
+          Live Demo
+        </button>
+        <button
+          className={`nav-link ${tab === "cases" ? "active" : ""}`}
+          onClick={() => {
+            setTab("cases");
+            setMenuOpen(false);
+          }}
+        >
+          Sample Calls (48)
+        </button>
+        <a className="github-link" href={GITHUB_URL} target="_blank" rel="noreferrer">
+          <GitHubIcon />
+          <span>GitHub Repository</span>
+        </a>
+      </nav>
 
       {!initialRoom && tab === "home" && (
         <HeroLanding onWatchDemo={handleWatchDemo} onViewCases={() => setTab("cases")} />
       )}
 
       {tab === "home" ? (
-        <section ref={demoRef} aria-label="Live Call Workspace">
+        <section id="main-content" ref={demoRef} aria-label="Live Call Workspace">
           <div className="section-bar">
             <div>
               <h2>Live Call Workspace</h2>
