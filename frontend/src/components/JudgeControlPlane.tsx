@@ -27,6 +27,19 @@ const WHO_LABELS: Record<string, string> = {
   system: "Note",
 };
 
+function renderHighlightedText(text: string, quote: string) {
+  if (!quote) return text;
+  const idx = text.toLowerCase().indexOf(quote.toLowerCase());
+  if (idx === -1) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <span className="highlight-word">{text.slice(idx, idx + quote.length)}</span>
+      {text.slice(idx + quote.length)}
+    </>
+  );
+}
+
 export function JudgeControlPlane({
   scenarios,
   sessions,
@@ -110,19 +123,36 @@ export function JudgeControlPlane({
 
   return (
     <div>
-      <section className="card" aria-label="Pick a Sample Call">
-        <h3 className="card-title">Pick a sample call</h3>
-        <div className="row" style={{ marginBottom: "10px" }}>
+      <section className="card" aria-label="Choose a Sample Call">
+        <div className="card-head">
+          <h3 className="card-title">Judge Zone · Choose a Call</h3>
+          {sessions.length > 1 && (
+            <select
+              aria-label="Recent Calls"
+              value={activeSession?.room || ""}
+              onChange={(e) => onSelectRoom(e.target.value)}
+              style={{ maxWidth: "230px", minHeight: "36px", padding: "4px 10px" }}
+            >
+              {sessions.map((s) => (
+                <option key={s.room} value={s.room}>
+                  {s.room} ({STEP_LABELS[s.state] || s.state})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="row">
           <select
             aria-label="Select Scenario"
             title={selectedScenario ? `${selectedScenario.id}: ${selectedScenario.transcript}` : ""}
             value={selectedScenarioId}
             onChange={(e) => onSelectScenario(e.target.value)}
-            style={{ flex: 2, minWidth: "240px" }}
+            style={{ flex: 2, minWidth: "220px" }}
           >
             {scenarios.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.label === "scam" ? "Scam" : "Normal"} · {c.category} ({c.id})
+                {c.id} · {c.category} ({c.label === "scam" ? "Scam" : "Normal"})
               </option>
             ))}
           </select>
@@ -132,43 +162,23 @@ export function JudgeControlPlane({
             placeholder="Phone number (optional)"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            style={{ flex: 1, minWidth: "170px" }}
+            style={{ flex: 1, minWidth: "160px" }}
           />
           <button
             className="btn btn-primary"
             disabled={simulating || scenarios.length === 0}
             onClick={handleSimulate}
           >
-            {simulating ? "Starting..." : "Start Sample Call"}
+            {simulating ? "Starting..." : "Start Call"}
           </button>
         </div>
-
-        {sessions.length > 0 && (
-          <div className="row">
-            <span style={{ fontSize: "0.86rem", color: "#475569", fontWeight: 700 }}>
-              Recent calls:
-            </span>
-            <select
-              aria-label="Recent Calls"
-              value={activeSession?.room || ""}
-              onChange={(e) => onSelectRoom(e.target.value)}
-              style={{ maxWidth: "320px" }}
-            >
-              {sessions.map((s) => (
-                <option key={s.room} value={s.room}>
-                  {s.room} · {STEP_LABELS[s.state] || s.state}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
       </section>
 
       <section className="card" aria-label="What Is Happening">
-        <h3 className="card-title">What&apos;s happening now</h3>
+        <h3 className="card-title">What&apos;s Happening</h3>
         <div className="steps-bar">
           {stages.map((st) => {
-            let cls = "step-pill";
+            let cls = "step-block";
             if (activeSession?.state === st) {
               if (st === "ALERTED") cls += " alerted";
               else if (st === "DECOY_ACTIVE") cls += " decoy";
@@ -183,14 +193,16 @@ export function JudgeControlPlane({
         </div>
 
         {!activeSession ? (
-          <p style={{ margin: 0, color: "#475569", fontSize: "0.94rem" }}>
-            Click <strong>Start Sample Call</strong> above to watch StayOn check a call.
+          <p style={{ margin: 0, color: "#57534e", fontSize: "0.94rem" }}>
+            Click <strong>Start Call</strong> above to watch StayOn check a call.
           </p>
         ) : (
           <div className="info-list">
             <div className="info-row">
-              <span className="info-label">Risk level</span>
-              <span className={`badge ${activeSession.max_risk}`}>{activeSession.max_risk}</span>
+              <span className="info-label">Concern level</span>
+              <span className={`tag-square ${activeSession.max_risk}`}>
+                {activeSession.max_risk}
+              </span>
             </div>
             <div className="info-row">
               <span className="info-label">Why we paused</span>
@@ -208,7 +220,7 @@ export function JudgeControlPlane({
 
       {activeSession?.state === "DECOY_ACTIVE" && (
         <section className="card" aria-label="Test What Happens Next">
-          <h3 className="card-title">Test what happens next</h3>
+          <h3 className="card-title">Test What Happens Next</h3>
           <div className="row">
             <input
               type="text"
@@ -229,7 +241,7 @@ export function JudgeControlPlane({
 
       <section className="card" aria-label="Saved Call Notes">
         <div className="card-head">
-          <h3 className="card-title">Saved call notes</h3>
+          <h3 className="card-title">Saved Call Notes</h3>
           {activeSession && (
             <button
               className="btn btn-secondary"
@@ -241,7 +253,7 @@ export function JudgeControlPlane({
           )}
         </div>
         {!activeSession || savedNotes.length === 0 ? (
-          <p style={{ margin: 0, color: "#475569", fontSize: "0.94rem" }}>
+          <p style={{ margin: 0, color: "#57534e", fontSize: "0.94rem" }}>
             No phone numbers, links, or payment details captured yet.
           </p>
         ) : (
@@ -249,7 +261,13 @@ export function JudgeControlPlane({
             {savedNotes.map((item) => (
               <div className="info-row" key={item.label}>
                 <span className="info-label">{item.label}</span>
-                <span className={item.mono ? "mono" : ""}>{item.values.join(", ")}</span>
+                <div className="chip-row">
+                  {item.values.map((val) => (
+                    <span className={`note-tag ${item.mono ? "mono" : ""}`} key={val}>
+                      {val}
+                    </span>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
@@ -257,10 +275,10 @@ export function JudgeControlPlane({
       </section>
 
       <section className="card" aria-label="Call Conversation">
-        <h3 className="card-title">Call conversation</h3>
+        <h3 className="card-title">Call Conversation</h3>
         <div className="chat-list">
           {!activeSession || activeSession.transcript.length === 0 ? (
-            <div className="chat-bubble" style={{ color: "#475569" }}>
+            <div className="chat-bubble" style={{ color: "#57534e" }}>
               Conversation lines will appear here once a call starts.
             </div>
           ) : (
@@ -269,7 +287,7 @@ export function JudgeControlPlane({
                 <span className={`chat-who ${line.speaker}`}>
                   {WHO_LABELS[line.speaker] || line.speaker}
                 </span>
-                {line.text}
+                {renderHighlightedText(line.text, activeSession.last_quote)}
               </div>
             ))
           )}

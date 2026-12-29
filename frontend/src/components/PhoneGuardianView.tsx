@@ -6,6 +6,13 @@ interface PhoneGuardianViewProps {
   onDeployDecoy: () => void;
 }
 
+const CALL_STATUS_LINE: Record<string, string> = {
+  MONITORING: "On call · Listening",
+  ALERTED: "On call · Pause check",
+  DECOY_ACTIVE: "Safe to hang up",
+  COMPLETED: "Call finished",
+};
+
 export function PhoneGuardianView({
   session,
   swapping,
@@ -15,13 +22,12 @@ export function PhoneGuardianView({
 
   return (
     <aside className="phone-frame" aria-label="Your Phone Screen">
-      <div className="phone-notch" />
       <div className="phone-screen">
         <div>
           <div className="phone-header">
-            <strong style={{ fontSize: "1rem" }}>StayOn</strong>
-            <span style={{ fontSize: "0.82rem", color: "#64748b" }}>
-              {session ? "Active Call" : "Ready"}
+            <strong style={{ fontSize: "1.02rem" }}>StayOn</strong>
+            <span style={{ fontSize: "0.82rem", color: "#57534e", fontWeight: 700 }}>
+              {state ? CALL_STATUS_LINE[state] : "Standby"}
             </span>
           </div>
 
@@ -29,8 +35,8 @@ export function PhoneGuardianView({
             <div className="phone-card" role="status" aria-live="polite">
               <h3>Ready to help</h3>
               <p>
-                Pick a sample call on the right to see what appears on your phone when someone tries
-                to pressure you.
+                Choose a sample call in the Judge Zone or click Watch a Live Demo to see how this
+                screen guides you during a suspicious call.
               </p>
             </div>
           )}
@@ -47,8 +53,8 @@ export function PhoneGuardianView({
               <div className="sms-note">
                 <div className="sms-note-title">Text from StayOn</div>
                 We noticed <strong>{session?.last_tactic.replace(/_/g, " ")}</strong>
-                {session?.last_quote ? ` ("${session.last_quote}")` : ""}. Slow down—you
-                don&apos;t have to act right now. Press *9 or tap below.
+                {session?.last_quote ? ` ("${session.last_quote}")` : ""}. Slow down. You do not
+                have to act right now. Press *9 or tap below.
               </div>
               <div className="phone-card alerted" role="status" aria-live="polite">
                 <h3>Slow down &amp; check</h3>
