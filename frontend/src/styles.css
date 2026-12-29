@@ -107,7 +107,7 @@ body {
 }
 
 @media (max-width: 680px) {
-  .nav-links, .header-right .github-link {
+  .topbar .nav-links, .topbar .github-link {
     display: none;
   }
   .menu-toggle {
