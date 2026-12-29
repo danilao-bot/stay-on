@@ -114,9 +114,9 @@ def health() -> dict[str, str]:
 
 
 @app.get("/health/providers")
-def health_providers() -> dict[str, bool | str]:
+async def health_providers(probe: bool = False) -> dict[str, bool | str | int | None]:
     """Report which external providers are configured (booleans only, never secrets)."""
-    return {
+    info: dict[str, bool | str | int | None] = {
         "openrouter_configured": bool(settings.openrouter_api_key),
         "gemini_configured": bool(settings.gemini_api_key),
         "deepgram_configured": bool(settings.deepgram_api_key),
@@ -125,6 +125,23 @@ def health_providers() -> dict[str, bool | str]:
         ),
         "public_host": settings.public_host,
     }
+    if probe and settings.openrouter_api_key:
+        import httpx
+
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            r = await client.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization": f"Bearer {settings.openrouter_api_key}"},
+                json={
+                    "model": settings.openrouter_models[0],
+                    "messages": [{"role": "user", "content": "hi"}],
+                    "max_tokens": 5,
+                },
+            )
+            info["openrouter_probe_status"] = r.status_code
+            if r.status_code != 200:
+                info["openrouter_probe_error"] = r.text[:200]
+    return info
 
 
 @app.get("/judge/scenarios")
