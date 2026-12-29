@@ -208,7 +208,7 @@ body {
   margin-bottom: 12px;
 }
 
-.preview-alert strong {
+.preview-alert > strong {
   display: block;
   margin-bottom: 4px;
   color: var(--ink);
