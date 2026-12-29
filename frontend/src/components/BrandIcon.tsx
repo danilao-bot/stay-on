@@ -7,16 +7,16 @@ export function BrandIcon({ size = 28 }: { size?: number }) {
       fill="none"
       aria-hidden="true"
     >
-      <rect width="32" height="32" fill="#1C1917" />
       <path
-        d="M16 5L7 8.8v6.7c0 5.6 3.84 10.74 9 12 5.16-1.26 9-6.4 9-12V8.8L16 5z"
-        stroke="#F3EFE8"
-        strokeWidth="2"
+        d="M16 3L5 7.8v8.4c0 7 4.7 13.4 11 15 6.3-1.6 11-8 11-15V7.8L16 3z"
+        stroke="#1C1917"
+        strokeWidth="2.4"
+        strokeLinejoin="miter"
       />
       <path
-        d="M12 16v-2m4 4v-6m4 4v-2"
-        stroke="#6EE7B7"
-        strokeWidth="2.2"
+        d="M11 17v-3m5 5v-7m5 5v-3"
+        stroke="#3F6254"
+        strokeWidth="2.4"
         strokeLinecap="square"
       />
     </svg>
