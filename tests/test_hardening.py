@@ -175,3 +175,25 @@ def test_openrouter_risk_classification_and_fallback():
             assert v.used_fallback is False
 
     asyncio.run(run_case())
+
+
+def test_security_headers_data_deletion_and_rate_limiter(tmp_path):
+    from app.rate_limit import SlidingWindowLimiter
+
+    client = _client_with_temp_store(tmp_path)
+    res = client.get("/health")
+    assert res.headers["X-Frame-Options"] == "DENY"
+    assert res.headers["X-Content-Type-Options"] == "nosniff"
+    assert "frame-ancestors 'none'" in res.headers["Content-Security-Policy"]
+
+    sim = client.post("/judge/simulate-scam", json={"to_phone": "+15550001111", "scenario_id": "S01"})
+    room = sim.json()["room"]
+    deleted = client.delete(f"/sessions/{room}")
+    assert deleted.status_code == 200
+    assert client.get(f"/sessions/{room}").status_code == 404
+
+    limiter = SlidingWindowLimiter()
+    assert limiter.allow_request("k", max_requests=2, window_seconds=60)[0] is True
+    assert limiter.allow_request("k", max_requests=2, window_seconds=60)[0] is True
+    allowed, retry = limiter.allow_request("k", max_requests=2, window_seconds=60)
+    assert allowed is False and retry >= 1

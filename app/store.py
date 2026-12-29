@@ -22,6 +22,7 @@ class SessionRepository(Protocol):
 
     def create_or_get(self, room: str, victim_phone: str = "", victim_call_sid: str = "") -> dict[str, Any]: ...
     def get(self, room: str) -> dict[str, Any] | None: ...
+    def delete(self, room: str) -> bool: ...
     def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]: ...
     def set_legs(self, room: str, monitor_sid: str | None = None, decoy_sid: str | None = None) -> None: ...
     def set_participant_joined(self, room: str, label: str, joined: bool, call_sid: str | None = None) -> None: ...
@@ -106,6 +107,18 @@ class SessionStore:
         with self._lock:
             row = self._conn.execute("SELECT * FROM sessions WHERE room = ?", (room,)).fetchone()
             return self._row_to_dict(row) if row else None
+
+    def delete(self, room: str) -> bool:
+        """Permanently delete a session and its transcript/IOCs (user data deletion)."""
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                cur = self._conn.execute("DELETE FROM sessions WHERE room = ?", (room,))
+                self._conn.execute("COMMIT")
+                return cur.rowcount > 0
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
 
     def list_sessions(self, limit: int = 20) -> list[dict[str, Any]]:
         """Return recent sessions ordered by last update descending."""

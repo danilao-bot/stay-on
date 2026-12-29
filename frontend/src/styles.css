@@ -810,3 +810,21 @@ select, input[type="text"], input[type="search"] {
 .footer-links a:hover {
   text-decoration: underline;
 }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 25, 23, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal-card {
+  background: var(--white);
+  border: 1.5px solid var(--border-ink);
+  max-width: 520px;
+  width: 100%;
+  padding: 24px;
+}

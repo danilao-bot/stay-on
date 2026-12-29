@@ -29,6 +29,7 @@ export function App() {
   const [activeRoom, setActiveRoom] = useState(initialRoom);
   const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [swapping, setSwapping] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
   const demoRef = useRef<HTMLDivElement>(null);
 
   const loadScenarios = useCallback(async () => {
@@ -141,6 +142,13 @@ export function App() {
     await refreshData();
   };
 
+  const handleDeleteRoom = async (room: string) => {
+    await fetch(`/sessions/${encodeURIComponent(room)}`, { method: "DELETE" });
+    setActiveRoom("");
+    setActiveSession(null);
+    await refreshData();
+  };
+
   return (
     <div className="container">
       <header className="topbar">
@@ -239,6 +247,7 @@ export function App() {
                 onDeployDecoy={handleDeployDecoy}
                 onDecoyTurn={handleDecoyTurn}
                 onEndCall={handleEndCall}
+                onDeleteRoom={handleDeleteRoom}
               />
             </main>
           )}
@@ -256,6 +265,14 @@ export function App() {
       <footer className="footer">
         <span>StayOn · Calm Phone Protection</span>
         <div className="footer-links">
+          <button
+            type="button"
+            className="nav-link"
+            style={{ padding: "4px 8px", fontSize: "0.88rem" }}
+            onClick={() => setShowPrivacy(true)}
+          >
+            Privacy &amp; Terms
+          </button>
           <a href={GITHUB_URL} target="_blank" rel="noreferrer">
             <GitHubIcon />
             <span>danilao-bot/stay-on</span>
@@ -263,6 +280,32 @@ export function App() {
           <span>MIT License</span>
         </div>
       </footer>
+
+      {showPrivacy && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Privacy and Terms">
+          <div className="modal-card">
+            <div className="card-head">
+              <h3 className="card-title">Privacy &amp; Terms</h3>
+              <button className="btn btn-secondary" onClick={() => setShowPrivacy(false)}>
+                Close
+              </button>
+            </div>
+            <p>
+              <strong>Data minimization:</strong> StayOn processes live call speech solely to detect
+              social-engineering pressure and extract scammer contact details. No advertising or
+              analytics cookies are used.
+            </p>
+            <p>
+              <strong>Data deletion:</strong> You can permanently delete any session transcript and
+              notes at any time using the <strong>Delete Data</strong> button.
+            </p>
+            <p style={{ marginBottom: 0 }}>
+              <strong>Terms:</strong> StayOn is an assistive call-safety tool provided under the
+              MIT License. Always verify urgent financial requests directly with your bank or family.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -13,6 +13,7 @@ interface JudgeControlPlaneProps {
   onDeployDecoy: () => Promise<void>;
   onDecoyTurn: (scammerLine: string) => Promise<void>;
   onEndCall: () => Promise<void>;
+  onDeleteRoom: (room: string) => Promise<void>;
 }
 
 const STEP_LABELS: Record<string, string> = {
@@ -54,6 +55,7 @@ export function JudgeControlPlane({
   onDeployDecoy,
   onDecoyTurn,
   onEndCall,
+  onDeleteRoom,
 }: JudgeControlPlaneProps) {
   const [phone, setPhone] = useState("");
   const [showPhone, setShowPhone] = useState(false);
@@ -196,14 +198,25 @@ export function JudgeControlPlane({
       <section className="card" aria-label="What Is Happening">
         <div className="card-head">
           <h3 className="card-title">What&apos;s Happening</h3>
-          {activeSession?.state === "COMPLETED" && (
-            <button
-              className="btn btn-primary"
-              style={{ minHeight: "36px", padding: "6px 14px", fontSize: "0.86rem" }}
-              onClick={handleSimulate}
-            >
-              Start Fresh Call →
-            </button>
+          {activeSession && (
+            <div style={{ display: "inline-flex", gap: "8px" }}>
+              {activeSession.state === "COMPLETED" && (
+                <button
+                  className="btn btn-primary"
+                  style={{ minHeight: "36px", padding: "6px 14px", fontSize: "0.86rem" }}
+                  onClick={handleSimulate}
+                >
+                  Start Fresh Call →
+                </button>
+              )}
+              <button
+                className="btn btn-secondary"
+                style={{ minHeight: "36px", padding: "6px 12px", fontSize: "0.84rem" }}
+                onClick={() => onDeleteRoom(activeSession.room)}
+              >
+                Delete Data
+              </button>
+            </div>
           )}
         </div>
         <div className="steps-bar">

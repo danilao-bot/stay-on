@@ -4,7 +4,7 @@ import json
 import uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from twilio.request_validator import RequestValidator
@@ -15,6 +15,7 @@ from app.decoy_agent import generate_decoy_reply
 from app.deepgram_bridge import DeepgramStreamer
 from app.ioc_extractor import extract_iocs
 from app.models import CallState, JudgeSimulateRequest
+from app.rate_limit import rate_limiter
 from app.risk_engine import evaluate_risk
 from app.store import SessionRepository, SessionStore
 from app.twilio_client import build_calm_alert_sms, build_summary_sms, get_twilio_client, send_sms
@@ -26,6 +27,35 @@ ASSETS_DIR = STATIC_DIR / "assets"
 ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 CASES_PATH = Path(__file__).resolve().parent.parent / "lab" / "cases_48.json"
+
+
+@app.middleware("http")
+async def security_and_rate_limit_middleware(request: Request, call_next):
+    """Apply rate limits to mutation/API endpoints and attach hardened security headers."""
+    path = request.url.path
+    if request.method == "POST" and path.startswith(("/judge/", "/dtmf/", "/voice/")):
+        client_ip = request.client.host if request.client else "unknown"
+        allowed, retry_after = rate_limiter.allow_request(f"ip:{client_ip}:{path}", max_requests=60, window_seconds=60)
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded. Please slow down."},
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "frame-ancestors 'none'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' data:; "
+        "connect-src 'self' wss:"
+    )
+    return response
 
 
 class JudgeDecoyTurnRequest(BaseModel):
@@ -245,6 +275,15 @@ def get_session(room: str) -> dict:
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found")
     return sess
+
+
+@app.delete("/sessions/{room}")
+def delete_session(room: str) -> dict[str, str]:
+    """Allow users to permanently delete a call session and its transcript/IOCs."""
+    deleted = store.delete(room)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"status": "deleted", "room": room}
 
 
 @app.post("/voice/merge")
