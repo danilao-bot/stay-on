@@ -56,6 +56,7 @@ export function JudgeControlPlane({
   onEndCall,
 }: JudgeControlPlaneProps) {
   const [phone, setPhone] = useState("");
+  const [showPhone, setShowPhone] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [decoyBusy, setDecoyBusy] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -163,14 +164,24 @@ export function JudgeControlPlane({
                 </option>
               ))}
             </select>
-            <input
-              type="text"
-              aria-label="Your Phone Number"
-              placeholder="Phone number (optional)"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              style={{ flex: 1, minWidth: "160px" }}
-            />
+            {showPhone && (
+              <input
+                type="text"
+                aria-label="Your Phone Number"
+                placeholder="+15550001111"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                style={{ flex: 1, minWidth: "150px" }}
+              />
+            )}
+            <button
+              className="btn btn-secondary"
+              style={{ minHeight: "44px", padding: "8px 12px", fontSize: "0.86rem" }}
+              type="button"
+              onClick={() => setShowPhone((v) => !v)}
+            >
+              {showPhone ? "Hide Phone" : "+ Real Phone"}
+            </button>
             <button
               className="btn btn-primary"
               disabled={simulating}
@@ -316,10 +327,10 @@ export function JudgeControlPlane({
         </section>
       )}
 
-      <section className="card" aria-label="Saved Call Notes">
-        <div className="card-head">
-          <h3 className="card-title">Saved Call Notes</h3>
-          {activeSession && (
+      {activeSession && (
+        <section className="card" aria-label="Saved Call Notes">
+          <div className="card-head">
+            <h3 className="card-title">Saved Call Notes</h3>
             <button
               className="btn btn-secondary"
               style={{ minHeight: "34px", padding: "4px 12px", fontSize: "0.85rem" }}
@@ -327,49 +338,51 @@ export function JudgeControlPlane({
             >
               {copied ? "Copied ✓" : "Copy Notes"}
             </button>
-          )}
-        </div>
-        {!activeSession || savedNotes.length === 0 ? (
-          <p style={{ margin: 0, color: "#57534e", fontSize: "0.94rem" }}>
-            No phone numbers, links, or payment details captured yet.
-          </p>
-        ) : (
-          <div className="info-list">
-            {savedNotes.map((item) => (
-              <div className="info-row" key={item.label}>
-                <span className="info-label">{item.label}</span>
-                <div className="chip-row">
-                  {item.values.map((val) => (
-                    <span className={`note-tag ${item.mono ? "mono" : ""}`} key={val}>
-                      {val}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
           </div>
-        )}
-      </section>
-
-      <section className="card" aria-label="Call Conversation">
-        <h3 className="card-title">Call Conversation</h3>
-        <div className="chat-list">
-          {!activeSession || activeSession.transcript.length === 0 ? (
-            <div className="chat-bubble" style={{ color: "#57534e" }}>
-              Conversation lines will appear here once a call starts.
-            </div>
+          {savedNotes.length === 0 ? (
+            <p style={{ margin: 0, color: "#57534e", fontSize: "0.94rem" }}>
+              No phone numbers, links, or payment details captured yet.
+            </p>
           ) : (
-            activeSession.transcript.map((line, i) => (
-              <div className="chat-bubble" key={`${line.ts}-${i}`}>
-                <span className={`chat-who ${line.speaker}`}>
-                  {WHO_LABELS[line.speaker] || line.speaker}
-                </span>
-                {renderHighlightedText(line.text, activeSession.last_quote)}
-              </div>
-            ))
+            <div className="info-list">
+              {savedNotes.map((item) => (
+                <div className="info-row" key={item.label}>
+                  <span className="info-label">{item.label}</span>
+                  <div className="chip-row">
+                    {item.values.map((val) => (
+                      <span className={`note-tag ${item.mono ? "mono" : ""}`} key={val}>
+                        {val}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
-        </div>
-      </section>
+        </section>
+      )}
+
+      {activeSession && (
+        <section className="card" aria-label="Call Conversation">
+          <h3 className="card-title">Call Conversation</h3>
+          <div className="chat-list">
+            {activeSession.transcript.length === 0 ? (
+              <div className="chat-bubble" style={{ color: "#57534e" }}>
+                Listening for caller speech...
+              </div>
+            ) : (
+              activeSession.transcript.map((line, i) => (
+                <div className="chat-bubble" key={`${line.ts}-${i}`}>
+                  <span className={`chat-who ${line.speaker}`}>
+                    {WHO_LABELS[line.speaker] || line.speaker}
+                  </span>
+                  {renderHighlightedText(line.text, activeSession.last_quote)}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

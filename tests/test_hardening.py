@@ -166,7 +166,7 @@ def test_openrouter_risk_classification_and_fallback():
         )
         with patch(
             "app.risk_engine.settings",
-            Settings(openrouter_api_key="or-test", openrouter_models=("google/gemini-2.5-flash",)),
+            Settings(openrouter_api_key="or-test", openrouter_models=("google/gemini-3.8-flash",)),
         ), patch("httpx.AsyncClient.post", new=AsyncMock(return_value=or_resp)):
             v = await evaluate_risk("Please pay right now before it closes", enable_llm=True)
             assert v.llm_risk == "high"

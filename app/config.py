@@ -17,7 +17,7 @@ class Settings:
     openrouter_models: tuple[str, ...] = tuple(
         m.strip()
         for m in os.getenv(
-            "OPENROUTER_MODELS", "google/gemini-2.5-flash,google/gemini-2.0-flash-001"
+            "OPENROUTER_MODELS", "google/gemini-3.8-flash,google/gemini-3.7-flash"
         ).split(",")
         if m.strip()
     )
