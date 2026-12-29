@@ -82,6 +82,14 @@ export function App() {
       setTab("home");
       await refreshData();
       demoRef.current?.scrollIntoView({ behavior: "smooth" });
+      setTimeout(async () => {
+        await fetch("/judge/advance-call", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ room: data.room }),
+        });
+        await refreshData();
+      }, 900);
     }
   };
 

@@ -32,7 +32,12 @@ def test_judge_simulate_scam_local_pipeline_and_web_deploy(tmp_path):
             json={"to_phone": "+15557778888", "scenario_id": "S01"},
         )
         assert res.status_code == 200
-        assert res.json()["room"] == "LS_JUDGE_S01"
+        room = res.json()["room"]
+        assert room == "LS_JUDGE_S01"
+
+        adv = client.post("/judge/advance-call", json={"room": room})
+        assert adv.status_code == 200
+        assert adv.json()["state"] == "ALERTED"
         assert mock_sms.call_count == 1
 
     sess = client.get("/sessions/LS_JUDGE_S01").json()

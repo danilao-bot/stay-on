@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
@@ -114,8 +115,10 @@ def list_judge_scenarios() -> list[dict]:
 
 @app.post("/judge/simulate-scam")
 async def judge_simulate_scam(req: JudgeSimulateRequest) -> dict:
-    """Launch a Judge Mode outbound call or local scenario simulation."""
-    room = f"LS_JUDGE_{req.scenario_id}"
+    """Launch a fresh Judge Mode outbound call or local scenario simulation."""
+    existing = store.get(f"LS_JUDGE_{req.scenario_id}")
+    suffix = uuid.uuid4().hex[:4].upper() if existing and existing["state"] != CallState.MONITORING.value else ""
+    room = f"LS_JUDGE_{req.scenario_id}_{suffix}" if suffix else f"LS_JUDGE_{req.scenario_id}"
     store.create_or_get(room=room, victim_phone=req.to_phone, victim_call_sid=room)
 
     client = get_twilio_client()
@@ -127,13 +130,24 @@ async def judge_simulate_scam(req: JudgeSimulateRequest) -> dict:
             url=f"https://{settings.public_host}/voice/merge?scenario={req.scenario_id}",
         )
         call_sid = call.sid
-    else:
-        cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
-        match = next((c for c in cases if c["id"] == req.scenario_id), None)
-        if match:
-            await _process_transcript_chunk(room, [], match["transcript"])
 
-    return {"status": "queued", "room": room, "call_sid": call_sid}
+    return {"status": "queued", "room": room, "call_sid": call_sid, "scenario_id": req.scenario_id}
+
+
+@app.post("/judge/advance-call")
+async def judge_advance_call(req: JudgeRoomRequest) -> dict:
+    """Deliver the scenario's caller speech into an active MONITORING session."""
+    sess = store.get(req.room)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Unknown room")
+    parts = req.room.split("_")
+    scenario_id = parts[2] if len(parts) >= 3 else "S01"
+    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
+    match = next((c for c in cases if c["id"] == scenario_id), None)
+    if match and not sess.get("transcript"):
+        await _process_transcript_chunk(req.room, [], match["transcript"])
+    updated = store.get(req.room) or sess
+    return {"status": "ok", "room": req.room, "state": updated["state"]}
 
 
 @app.post("/judge/decoy-turn")

@@ -175,7 +175,18 @@ export function JudgeControlPlane({
       </section>
 
       <section className="card" aria-label="What Is Happening">
-        <h3 className="card-title">What&apos;s Happening</h3>
+        <div className="card-head">
+          <h3 className="card-title">What&apos;s Happening</h3>
+          {activeSession?.state === "COMPLETED" && (
+            <button
+              className="btn btn-primary"
+              style={{ minHeight: "36px", padding: "6px 14px", fontSize: "0.86rem" }}
+              onClick={handleSimulate}
+            >
+              Start Fresh Call →
+            </button>
+          )}
+        </div>
         <div className="steps-bar">
           {stages.map((st) => {
             let cls = "step-block";
@@ -194,10 +205,19 @@ export function JudgeControlPlane({
 
         {!activeSession ? (
           <p style={{ margin: 0, color: "#57534e", fontSize: "0.94rem" }}>
-            Click <strong>Start Call</strong> above to watch StayOn check a call.
+            Click <strong>Start Call</strong> above to begin.
           </p>
         ) : (
           <div className="info-list">
+            <div className="info-row">
+              <span className="info-label">Next step</span>
+              <span style={{ fontWeight: 700, color: "#3f6254" }}>
+                {activeSession.state === "MONITORING" && "Listening for caller speech..."}
+                {activeSession.state === "ALERTED" && "Click 'Let StayOn Take Over (*9)' on the phone →"}
+                {activeSession.state === "DECOY_ACTIVE" && "Send a caller reply below, then Finish Call →"}
+                {activeSession.state === "COMPLETED" && "Copy notes below or Start Fresh Call above."}
+              </span>
+            </div>
             <div className="info-row">
               <span className="info-label">Concern level</span>
               <span className={`tag-square ${activeSession.max_risk}`}>
@@ -221,6 +241,24 @@ export function JudgeControlPlane({
       {activeSession?.state === "DECOY_ACTIVE" && (
         <section className="card" aria-label="Test What Happens Next">
           <h3 className="card-title">Test What Happens Next</h3>
+          <div className="row" style={{ marginBottom: "10px" }}>
+            <button
+              className="btn btn-secondary"
+              style={{ minHeight: "34px", padding: "4px 10px", fontSize: "0.84rem" }}
+              disabled={decoyBusy}
+              onClick={() => onDecoyTurn("Send a Wire transfer for reference TX-8841 from Treasury.")}
+            >
+              Preset: Wire TX-8841
+            </button>
+            <button
+              className="btn btn-secondary"
+              style={{ minHeight: "34px", padding: "4px 10px", fontSize: "0.84rem" }}
+              disabled={decoyBusy}
+              onClick={() => onDecoyTurn("Call my direct desk back at +1-555-0194 immediately.")}
+            >
+              Preset: Callback +1-555-0194
+            </button>
+          </div>
           <div className="row">
             <input
               type="text"
@@ -233,7 +271,7 @@ export function JudgeControlPlane({
               {decoyBusy ? "Replying..." : "Send Caller Reply"}
             </button>
             <button className="btn btn-secondary" disabled={ending} onClick={handleEndCall}>
-              {ending ? "Finishing..." : "Finish Call"}
+              {ending ? "Finishing..." : "Finish Call →"}
             </button>
           </div>
         </section>
