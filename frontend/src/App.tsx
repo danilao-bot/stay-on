@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BrandIcon } from "./components/BrandIcon";
 import { HeroLanding } from "./components/HeroLanding";
 import { JudgeControlPlane } from "./components/JudgeControlPlane";
 import { PhoneGuardianView } from "./components/PhoneGuardianView";
@@ -138,9 +139,7 @@ export function App() {
     <div className="container">
       <header className="topbar">
         <a className="brand" href="/">
-          <span className="brand-mark" aria-hidden="true">
-            S
-          </span>
+          <BrandIcon size={30} />
           <span>StayOn</span>
         </a>
 

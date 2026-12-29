@@ -142,36 +142,40 @@ export function JudgeControlPlane({
           )}
         </div>
 
-        <div className="row">
-          <select
-            aria-label="Select Scenario"
-            title={selectedScenario ? `${selectedScenario.id}: ${selectedScenario.transcript}` : ""}
-            value={selectedScenarioId}
-            onChange={(e) => onSelectScenario(e.target.value)}
-            style={{ flex: 2, minWidth: "220px" }}
-          >
-            {scenarios.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.id} · {c.category} ({c.label === "scam" ? "Scam" : "Normal"})
-              </option>
-            ))}
-          </select>
-          <input
-            type="text"
-            aria-label="Your Phone Number"
-            placeholder="Phone number (optional)"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            style={{ flex: 1, minWidth: "160px" }}
-          />
-          <button
-            className="btn btn-primary"
-            disabled={simulating || scenarios.length === 0}
-            onClick={handleSimulate}
-          >
-            {simulating ? "Starting..." : "Start Call"}
-          </button>
-        </div>
+        {scenarios.length === 0 ? (
+          <div className="skeleton-line" aria-label="Loading sample calls" />
+        ) : (
+          <div className="row">
+            <select
+              aria-label="Select Scenario"
+              title={selectedScenario ? `${selectedScenario.id}: ${selectedScenario.transcript}` : ""}
+              value={selectedScenarioId}
+              onChange={(e) => onSelectScenario(e.target.value)}
+              style={{ flex: 2, minWidth: "220px" }}
+            >
+              {scenarios.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.id} · {c.category} ({c.label === "scam" ? "Scam" : "Normal"})
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              aria-label="Your Phone Number"
+              placeholder="Phone number (optional)"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              style={{ flex: 1, minWidth: "160px" }}
+            />
+            <button
+              className="btn btn-primary"
+              disabled={simulating}
+              onClick={handleSimulate}
+            >
+              {simulating ? "Starting..." : "Start Call"}
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="card" aria-label="What Is Happening">

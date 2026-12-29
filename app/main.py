@@ -101,6 +101,12 @@ def dashboard() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/favicon.svg")
+def favicon() -> FileResponse:
+    """Serve the StayOn SVG favicon."""
+    return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     """Liveness check endpoint."""
