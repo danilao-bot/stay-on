@@ -37,7 +37,8 @@ async def _reply_openrouter(user_content: str) -> str | None:
                     {"role": "user", "content": user_content},
                 ],
                 "temperature": 0.6,
-                "max_tokens": 90,
+                "max_tokens": 450,
+                "reasoning": {"effort": "minimal"},
             }
             try:
                 resp = await client.post(

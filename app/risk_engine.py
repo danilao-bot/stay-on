@@ -57,6 +57,8 @@ async def _classify_openrouter(transcript: str) -> tuple[RiskLevel, str, str, bo
                 ],
                 "response_format": {"type": "json_object"},
                 "temperature": 0.0,
+                "max_tokens": 350,
+                "reasoning": {"effort": "minimal"},
             }
             try:
                 resp = await client.post(
