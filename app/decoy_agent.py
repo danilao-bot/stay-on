@@ -22,16 +22,61 @@ _FALLBACK_LINES = itertools.cycle([
 ])
 
 
-async def generate_decoy_reply(transcript_history: list[dict[str, Any]], latest_prompt: str) -> str:
-    """Generate a short, natural stalling reply via Gemini with ordered fallback."""
-    if not settings.gemini_api_key:
-        return next(_FALLBACK_LINES)
+async def _reply_openrouter(user_content: str) -> str | None:
+    headers = {
+        "Authorization": f"Bearer {settings.openrouter_api_key}",
+        "HTTP-Referer": f"https://{settings.public_host}",
+        "X-Title": "StayOn",
+    }
+    async with httpx.AsyncClient(timeout=8.0) as client:
+        for model in settings.openrouter_models:
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": DECOY_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_content},
+                ],
+                "temperature": 0.6,
+                "max_tokens": 90,
+            }
+            try:
+                resp = await client.post(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                )
+                if resp.status_code != 200:
+                    continue
+                data: dict[str, Any] = resp.json()
+                text = (
+                    data.get("choices", [{}])[0]
+                    .get("message", {})
+                    .get("content", "")
+                    .strip()
+                )
+                if text:
+                    return text
+            except Exception:
+                continue
+    return None
 
+
+async def generate_decoy_reply(transcript_history: list[dict[str, Any]], latest_prompt: str) -> str:
+    """Generate a short, natural stalling reply via OpenRouter or Gemini with fallback."""
     recent_lines = "\n".join(
         f"{item.get('speaker', 'caller')}: {item.get('text', '')}"
         for item in transcript_history[-8:]
     )
     user_content = f"Recent call:\n{recent_lines}\nLatest caller line: {latest_prompt}\nReply:"
+
+    if settings.openrouter_api_key:
+        text = await _reply_openrouter(user_content)
+        if text:
+            return text
+        return next(_FALLBACK_LINES)
+
+    if not settings.gemini_api_key:
+        return next(_FALLBACK_LINES)
 
     payload = {
         "system_instruction": {"parts": [{"text": DECOY_SYSTEM_PROMPT}]},

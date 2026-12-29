@@ -40,10 +40,59 @@ def deterministic_rule_floor(transcript: str) -> tuple[RiskLevel, str, str]:
     return "low", "none", ""
 
 
+async def _classify_openrouter(transcript: str) -> tuple[RiskLevel, str, str, bool]:
+    """Classify transcript via OpenRouter Chat Completions JSON mode with model fallback."""
+    headers = {
+        "Authorization": f"Bearer {settings.openrouter_api_key}",
+        "HTTP-Referer": f"https://{settings.public_host}",
+        "X-Title": "StayOn",
+    }
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        for model in settings.openrouter_models:
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": GEMINI_SYSTEM_PROMPT},
+                    {"role": "user", "content": f"Transcript:\n{transcript}"},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.0,
+            }
+            try:
+                resp = await client.post(
+                    "https://openrouter.ai/api/v1/chat/completions",
+                    headers=headers,
+                    json=payload,
+                )
+                if resp.status_code != 200:
+                    continue
+                data: dict[str, Any] = resp.json()
+                raw_text = (
+                    data.get("choices", [{}])[0]
+                    .get("message", {})
+                    .get("content", "{}")
+                )
+                parsed = json.loads(raw_text)
+                risk = parsed.get("risk", "low")
+                if risk not in RISK_RANK:
+                    risk = "low"
+                return (
+                    risk,
+                    str(parsed.get("tactic", "llm_signal")),
+                    str(parsed.get("quoted_evidence", "")),
+                    False,
+                )
+            except Exception:
+                continue
+    return "low", "openrouter_fallback", "", True
+
+
 async def classify_with_gemini_fallback(transcript: str) -> tuple[RiskLevel, str, str, bool]:
-    """Classify transcript via Gemini JSON mode with ordered model fallback."""
+    """Classify transcript via OpenRouter (preferred if configured) or direct Gemini API."""
+    if settings.openrouter_api_key:
+        return await _classify_openrouter(transcript)
     if not settings.gemini_api_key:
-        return "low", "gemini_disabled", "", True
+        return "low", "llm_disabled", "", True
 
     payload = {
         "system_instruction": {"parts": [{"text": GEMINI_SYSTEM_PROMPT}]},
@@ -85,7 +134,7 @@ async def classify_with_gemini_fallback(transcript: str) -> tuple[RiskLevel, str
 
 
 async def evaluate_risk(transcript: str, enable_llm: bool = True) -> RiskVerdict:
-    """Compute final_risk = max(rule_floor, llm_risk); Gemini can raise risk, never lower it."""
+    """Compute final_risk = max(rule_floor, llm_risk); LLM can raise risk, never lower it."""
     rule_risk, rule_tactic, rule_quote = deterministic_rule_floor(transcript)
     if not enable_llm:
         return RiskVerdict(

@@ -13,6 +13,14 @@ class Settings:
     twilio_from_number: str = os.getenv("TWILIO_FROM_NUMBER", "")
     webhook_hmac_secret: str = os.getenv("WEBHOOK_HMAC_SECRET", "")
     validate_twilio_signature: bool = os.getenv("VALIDATE_TWILIO_SIGNATURE", "false").lower() == "true"
+    openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
+    openrouter_models: tuple[str, ...] = tuple(
+        m.strip()
+        for m in os.getenv(
+            "OPENROUTER_MODELS", "google/gemini-2.5-flash,google/gemini-2.0-flash-001"
+        ).split(",")
+        if m.strip()
+    )
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     gemini_models: tuple[str, ...] = tuple(
         m.strip()

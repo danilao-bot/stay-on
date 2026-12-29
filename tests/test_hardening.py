@@ -142,3 +142,36 @@ def test_rule_floor_invariant_under_gemini_timeout_429_and_malformed_json():
                 assert v3.final_risk == "high" and v3.used_fallback is True
 
     asyncio.run(run_cases())
+
+
+def test_openrouter_risk_classification_and_fallback():
+    async def run_case():
+        or_resp = MagicMock(
+            status_code=200,
+            json=lambda: {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "risk": "high",
+                                    "tactic": "openrouter_urgency",
+                                    "quoted_evidence": "pay right now",
+                                }
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+        with patch(
+            "app.risk_engine.settings",
+            Settings(openrouter_api_key="or-test", openrouter_models=("google/gemini-2.5-flash",)),
+        ), patch("httpx.AsyncClient.post", new=AsyncMock(return_value=or_resp)):
+            v = await evaluate_risk("Please pay right now before it closes", enable_llm=True)
+            assert v.llm_risk == "high"
+            assert v.final_risk == "high"
+            assert v.tactic == "openrouter_urgency"
+            assert v.used_fallback is False
+
+    asyncio.run(run_case())
