@@ -24,14 +24,20 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: clamp(14.5px, 0.4vw + 13.5px, 16.5px);
   line-height: 1.55;
   background: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
 :focus-visible {
@@ -222,16 +228,17 @@ body {
 }
 
 .hero h1 {
-  font-size: clamp(2rem, 3.6vw, 2.85rem);
-  line-height: 1.1;
-  margin: 0 0 16px;
-  letter-spacing: -0.025em;
+  font-size: clamp(1.55rem, 3.4vw + 0.5rem, 2.85rem);
+  line-height: 1.14;
+  margin: 0 0 14px;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
 }
 
 .hero-copy {
-  font-size: 1.1rem;
+  font-size: clamp(0.98rem, 0.6vw + 0.82rem, 1.12rem);
   color: var(--muted);
-  margin: 0 0 24px;
+  margin: 0 0 22px;
   max-width: 560px;
 }
 
@@ -452,8 +459,18 @@ select, input[type="text"], input[type="search"] {
   background: var(--white);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 0.95rem;
+  font-size: max(16px, 1rem);
   width: 100%;
+  max-width: 100%;
+  touch-action: manipulation;
+}
+
+.btn, button, a {
+  touch-action: manipulation;
+}
+
+.mono, .chat-bubble, .case-item, .info-row {
+  overflow-wrap: anywhere;
 }
 
 /* Section Header & Judge Switch */

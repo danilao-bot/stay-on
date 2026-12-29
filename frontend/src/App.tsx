@@ -223,6 +223,15 @@ export function App() {
         >
           Sample Calls (48)
         </button>
+        <button
+          className="nav-link"
+          onClick={() => {
+            setShowPrivacy(true);
+            setMenuOpen(false);
+          }}
+        >
+          Privacy &amp; Terms
+        </button>
         <a className="github-link" href={GITHUB_URL} target="_blank" rel="noreferrer">
           <GitHubIcon />
           <span>GitHub Repository</span>
