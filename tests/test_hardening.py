@@ -197,3 +197,17 @@ def test_security_headers_data_deletion_and_rate_limiter(tmp_path):
     assert limiter.allow_request("k", max_requests=2, window_seconds=60)[0] is True
     allowed, retry = limiter.allow_request("k", max_requests=2, window_seconds=60)
     assert allowed is False and retry >= 1
+
+
+def test_whisper_twiml_and_deepgram_keywords(tmp_path):
+    from app.deepgram_bridge import DEEPGRAM_WS_URL
+
+    assert "endpointing=300" in DEEPGRAM_WS_URL
+    assert "keywords=AnyDesk" in DEEPGRAM_WS_URL
+
+    client = _client_with_temp_store(tmp_path)
+    res = client.post("/voice/whisper-twiml?tactic=otp_harvesting")
+    assert res.status_code == 200
+    assert "<Say" in res.text
+    assert "otp harvesting" in res.text
+    assert "star 9" in res.text

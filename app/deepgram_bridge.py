@@ -7,7 +7,10 @@ from app.config import settings
 
 DEEPGRAM_WS_URL = (
     "wss://api.deepgram.com/v1/listen"
-    "?encoding=mulaw&sample_rate=8000&channels=1&model=nova-2&punctuate=true&interim_results=true"
+    "?encoding=mulaw&sample_rate=8000&channels=1&model=nova-2"
+    "&punctuate=true&interim_results=true&endpointing=300&utterance_end_ms=1000"
+    "&keywords=AnyDesk:2&keywords=TeamViewer:2&keywords=Zelle:2&keywords=Venmo:2"
+    "&keywords=Bitcoin:2&keywords=OTP:2&keywords=Treasury:2&keywords=PayPal:2"
 )
 
 

@@ -50,7 +50,7 @@ body {
 .container {
   max-width: 1140px;
   margin: 0 auto;
-  padding: 0 24px 48px;
+  padding: env(safe-area-inset-top) max(24px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
 }
 
 /* Editorial Brutalist Header */

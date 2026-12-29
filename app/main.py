@@ -387,6 +387,22 @@ async def decoy_relay_twiml(request: Request, room: str) -> Response:
     return Response(content=str(vr), media_type="application/xml")
 
 
+@app.post("/voice/whisper-twiml")
+async def whisper_twiml(request: Request, tactic: str = "high_pressure") -> Response:
+    """Private audio whisper played ONLY to the victim leg (scammer hears nothing)."""
+    form = await request.form()
+    _require_twilio_signature(request, {k: str(v) for k, v in form.items()})
+    spoken_tactic = tactic.replace("_", " ")
+    vr = VoiceResponse()
+    vr.say(
+        f"This is StayOn. We noticed {spoken_tactic}. "
+        "Slow down, you do not have to act right now. "
+        "Press star 9 on your keypad to let me take over.",
+        voice="Polly.Joanna-Neural",
+    )
+    return Response(content=str(vr), media_type="application/xml")
+
+
 @app.post("/dtmf/swap")
 async def dtmf_swap(request: Request) -> dict:
     """Trigger atomic decoy handoff via *9 DTMF or sms_web dashboard/SMS link."""
@@ -471,11 +487,21 @@ async def _process_transcript_chunk(room: str, rolling_transcript: list[str], te
             room, verdict.final_risk, verdict.tactic, verdict.quoted_evidence
         )
         sess = store.get(room) or {}
-        if first_alert and sess.get("victim_phone"):
-            send_sms(
-                sess["victim_phone"],
-                build_calm_alert_sms(room, verdict.tactic, verdict.quoted_evidence),
-            )
+        if first_alert:
+            client = get_twilio_client()
+            if client is not None and settings.public_host != "localhost:8000":
+                victim_target = sess.get("victim_call_sid") or "victim"
+                try:
+                    client.conferences(room).participants(victim_target).update(
+                        announce_url=f"https://{settings.public_host}/voice/whisper-twiml?tactic={verdict.tactic}"
+                    )
+                except Exception:
+                    pass
+            if sess.get("victim_phone"):
+                send_sms(
+                    sess["victim_phone"],
+                    build_calm_alert_sms(room, verdict.tactic, verdict.quoted_evidence),
+                )
 
 
 @app.websocket("/ws/monitor")

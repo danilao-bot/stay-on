@@ -4,6 +4,7 @@
 
 - **Hackathon:** Twilio Voice AI Hackathon (Track 1 — The Voice AI Agent)
 - **Live Demo (No Login):** [stayon-ttky.onrender.com](https://stayon-ttky.onrender.com)
+- **Architecture:** [![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/danilao-bot/stay-on?utm_source=readme&utm_medium=badge)
 - **Deploy:** One-file [render.yaml](render.yaml) Blueprint
 - **License:** [MIT](LICENSE)
 
@@ -31,9 +32,9 @@ When someone is panicking on a live call, they don't need a scolding popup—the
 | What happens | Twilio / AI / Security Primitive |
 | :--- | :--- |
 | Victim merges StayOn into live call | TwiML `<Dial><Conference participantLabel="victim">` + `<Start><Stream track="inbound_track">` |
-| Live speech-to-text | Twilio Media Streams (`mulaw` 8kHz) → **Deepgram Nova-2** Live WebSocket (`/ws/monitor`) |
+| Live speech-to-text | Twilio Media Streams (`mulaw` 8kHz) → **Deepgram Nova-2** Live WebSocket (`endpointing=300` + FBI/FTC keyword boosting) |
 | Dual-layer risk classification | Deterministic regex floor + **OpenRouter** (`google/gemini-3.8-flash`, `3.7-flash`) / **Gemini** fallback |
-| Calm alert & post-call summary | Twilio Programmable SMS (idempotent per session) |
+| Private ear-to-phone & SMS alert | Twilio Conference `announceUrl` whisper (victim-only) + Programmable SMS (idempotent) |
 | AI decoy with barge-in & DTMF | Two-leg Conference bridge + `<Connect><ConversationRelay interruptible="true" preemptible="true" dtmfDetection="true">` (`/ws/decoy`) |
 | Atomic `*9` / web swap | `POST /dtmf/swap` (queues cleanly if `decoy` leg is still joining) → Twilio Conference Participants API |
 | Security & abuse protection | `X-Twilio-Signature`, `X-StayOn-Signature` HMAC-SHA256, per-IP rate limiting (`429`), provider hourly budget caps, CSP/frame headers, and prompt-injection delimiters |
