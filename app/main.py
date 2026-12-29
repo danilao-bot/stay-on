@@ -1,9 +1,12 @@
+import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import hmac
 import json
 import uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+import httpx
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -20,7 +23,35 @@ from app.risk_engine import evaluate_risk
 from app.store import SessionRepository, SessionStore
 from app.twilio_client import build_calm_alert_sms, build_summary_sms, get_twilio_client, send_sms
 
-app = FastAPI(title="StayOn Control Plane", version="0.6.0")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Run an optional in-app self-pinger every 10 minutes when deployed on a public host."""
+    stop_event = asyncio.Event()
+
+    async def _self_ping_loop() -> None:
+        while not stop_event.is_set():
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=600)
+                break
+            except asyncio.TimeoutError:
+                pass
+            if settings.public_host and settings.public_host != "localhost:8000":
+                try:
+                    async with httpx.AsyncClient(timeout=10.0) as client:
+                        await client.get(f"https://{settings.public_host}/health")
+                except Exception:
+                    pass
+
+    task = asyncio.create_task(_self_ping_loop()) if settings.public_host != "localhost:8000" else None
+    try:
+        yield
+    finally:
+        stop_event.set()
+        if task is not None:
+            task.cancel()
+
+
+app = FastAPI(title="StayOn Control Plane", version="0.6.0", lifespan=_lifespan)
 store: SessionRepository = SessionStore(settings.sqlite_path)
 STATIC_DIR = Path(__file__).parent / "static"
 ASSETS_DIR = STATIC_DIR / "assets"
