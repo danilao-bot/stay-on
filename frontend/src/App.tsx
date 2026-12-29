@@ -104,10 +104,16 @@ export function App() {
     if (!activeSession) return;
     setSwapping(true);
     try {
-      await fetch("/dtmf/swap", {
+      const endpoint = activeSession.room.startsWith("LS_JUDGE_")
+        ? "/judge/deploy-decoy"
+        : "/dtmf/swap";
+      const body = activeSession.room.startsWith("LS_JUDGE_")
+        ? { room: activeSession.room }
+        : { room: activeSession.room, trigger: "sms_web" };
+      await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ room: activeSession.room, trigger: "sms_web" }),
+        body: JSON.stringify(body),
       });
       await refreshData();
     } finally {
@@ -222,6 +228,7 @@ export function App() {
                 sessions={sessions}
                 activeSession={activeSession}
                 selectedScenarioId={selectedScenarioId}
+                swapping={swapping}
                 onSelectScenario={setSelectedScenarioId}
                 onSelectRoom={(room) => {
                   setActiveRoom(room);
@@ -229,6 +236,7 @@ export function App() {
                   setActiveSession(found);
                 }}
                 onSimulate={handleSimulate}
+                onDeployDecoy={handleDeployDecoy}
                 onDecoyTurn={handleDecoyTurn}
                 onEndCall={handleEndCall}
               />

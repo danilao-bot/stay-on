@@ -113,6 +113,20 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "StayOn"}
 
 
+@app.get("/health/providers")
+def health_providers() -> dict[str, bool | str]:
+    """Report which external providers are configured (booleans only, never secrets)."""
+    return {
+        "openrouter_configured": bool(settings.openrouter_api_key),
+        "gemini_configured": bool(settings.gemini_api_key),
+        "deepgram_configured": bool(settings.deepgram_api_key),
+        "twilio_configured": bool(
+            settings.twilio_account_sid and settings.twilio_auth_token and settings.twilio_from_number
+        ),
+        "public_host": settings.public_host,
+    }
+
+
 @app.get("/judge/scenarios")
 def list_judge_scenarios() -> list[dict]:
     """Return the 48-case Voice Scam Lab scenarios for Judge Mode."""
@@ -171,6 +185,19 @@ async def judge_decoy_turn(req: JudgeDecoyTurnRequest) -> dict:
     reply = await generate_decoy_reply(sess.get("transcript", []), line)
     store.append_transcript(req.room, "decoy", reply)
     return {"status": "ok", "room": req.room, "reply": reply, "iocs": iocs}
+
+
+@app.post("/judge/deploy-decoy")
+def judge_deploy_decoy(req: JudgeRoomRequest) -> dict:
+    """Deploy the AI decoy for a Judge Mode (LS_JUDGE_*) room without exposing HMAC secrets to browser JS."""
+    if not req.room.startswith("LS_JUDGE_"):
+        raise HTTPException(status_code=403, detail="Only Judge Mode rooms may use /judge/deploy-decoy")
+    if not store.get(req.room):
+        raise HTTPException(status_code=404, detail="Unknown room")
+    ok, state, queued = _activate_decoy(req.room)
+    if not ok:
+        return {"status": "rejected", "state": state}
+    return {"status": "decoy_active", "room": req.room, "state": state, "pending_swap": queued}
 
 
 @app.post("/judge/end-call")

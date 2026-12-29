@@ -66,6 +66,20 @@ def test_judge_simulate_scam_local_pipeline_and_web_deploy(tmp_path):
         assert end.json()["state"] == "COMPLETED"
 
 
+def test_health_providers_and_judge_deploy_decoy(tmp_path):
+    client = _client_with_temp_store(tmp_path)
+    hp = client.get("/health/providers")
+    assert hp.status_code == 200
+    assert "openrouter_configured" in hp.json()
+    assert "deepgram_configured" in hp.json()
+
+    sim = client.post("/judge/simulate-scam", json={"to_phone": "+15550001111", "scenario_id": "S01"})
+    room = sim.json()["room"]
+    dep = client.post("/judge/deploy-decoy", json={"room": room})
+    assert dep.status_code == 200
+    assert dep.json()["state"] == "DECOY_ACTIVE"
+
+
 def test_cases_48_json_schema():
     cases = json.loads(Path("lab/cases_48.json").read_text(encoding="utf-8"))
     assert len(cases) == 48

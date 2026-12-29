@@ -6,9 +6,11 @@ interface JudgeControlPlaneProps {
   sessions: Session[];
   activeSession: Session | null;
   selectedScenarioId: string;
+  swapping: boolean;
   onSelectScenario: (id: string) => void;
   onSelectRoom: (room: string) => void;
   onSimulate: (scenarioId: string, phone: string) => Promise<void>;
+  onDeployDecoy: () => Promise<void>;
   onDecoyTurn: (scammerLine: string) => Promise<void>;
   onEndCall: () => Promise<void>;
 }
@@ -45,9 +47,11 @@ export function JudgeControlPlane({
   sessions,
   activeSession,
   selectedScenarioId,
+  swapping,
   onSelectScenario,
   onSelectRoom,
   onSimulate,
+  onDeployDecoy,
   onDecoyTurn,
   onEndCall,
 }: JudgeControlPlaneProps) {
@@ -215,11 +219,42 @@ export function JudgeControlPlane({
           <div className="info-list">
             <div className="info-row">
               <span className="info-label">Next step</span>
-              <span style={{ fontWeight: 700, color: "#3f6254" }}>
-                {activeSession.state === "MONITORING" && "Listening for caller speech..."}
-                {activeSession.state === "ALERTED" && "Click 'Let StayOn Take Over (*9)' on the phone →"}
-                {activeSession.state === "DECOY_ACTIVE" && "Send a caller reply below, then Finish Call →"}
-                {activeSession.state === "COMPLETED" && "Copy notes below or Start Fresh Call above."}
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                {activeSession.state === "MONITORING" && (
+                  <>
+                    <span style={{ fontWeight: 700, color: "#35546e" }}>
+                      Listening to caller...
+                    </span>
+                    <button
+                      className="btn btn-secondary"
+                      style={{ minHeight: "34px", padding: "4px 12px", fontSize: "0.84rem" }}
+                      disabled={swapping}
+                      onClick={onDeployDecoy}
+                    >
+                      {swapping ? "Swapping..." : "Step 3: Take Over Now →"}
+                    </button>
+                  </>
+                )}
+                {activeSession.state === "ALERTED" && (
+                  <button
+                    className="btn btn-handoff"
+                    style={{ minHeight: "38px", width: "auto", padding: "6px 14px", fontSize: "0.88rem" }}
+                    disabled={swapping}
+                    onClick={onDeployDecoy}
+                  >
+                    {swapping ? "Taking over..." : "Step 3: Let StayOn Take Over (*9) →"}
+                  </button>
+                )}
+                {activeSession.state === "DECOY_ACTIVE" && (
+                  <span style={{ fontWeight: 700, color: "#3f6254" }}>
+                    Send a caller reply below, then click Finish Call →
+                  </span>
+                )}
+                {activeSession.state === "COMPLETED" && (
+                  <span style={{ fontWeight: 700, color: "#3f6254" }}>
+                    Done — copy notes below or click Start Fresh Call.
+                  </span>
+                )}
               </span>
             </div>
             <div className="info-row">
